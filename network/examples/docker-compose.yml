@@ -4,7 +4,7 @@
 # no setup wizard, and a healthcheck that probes a real API login.
 services:
   unifi:
-    image: ghcr.io/jamesbraid/unifi-network:${TAG:-sim}
+    image: ghcr.io/oddparts/unifi-network:${TAG:-sim}
     # No `init: true` needed: the entrypoint runs the controller in its own
     # process group and signals the group, so MongoDB closes cleanly on stop.
     ports:

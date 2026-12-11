@@ -22,7 +22,7 @@ README = "README.md"
 RELEASES_URL = "https://community.ui.com/releases"
 
 README_ROW_RE = re.compile(
-    r"^\| `ghcr\.io/jamesbraid/unifi-os-server` \| \S+ \| \[Release notes\]\([^)]*\) \|$",
+    r"^\| `ghcr\.io/oddparts/unifi-os-server` \| \S+ \| \[Release notes\]\([^)]*\) \|$",
     re.MULTILINE,
 )
 
@@ -110,7 +110,7 @@ def rewrite_pins(text: str, version: str, amd64: Release, arm64: Release) -> str
 
 
 def rewrite_readme(text: str, version: str, link: str) -> str:
-    row = f"| `ghcr.io/jamesbraid/unifi-os-server` | {version} | [Release notes]({link}) |"
+    row = f"| `ghcr.io/oddparts/unifi-os-server` | {version} | [Release notes]({link}) |"
     text, n = README_ROW_RE.subn(row, text, count=1)
     if n != 1:
         raise RuntimeError("failed to rewrite README unifi-os-server row")

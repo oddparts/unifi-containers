@@ -9,7 +9,7 @@
 # seed.tgz is produced at release time by `unifi-containers make-seed` (boot
 # the exact base digest, run the wizard, stop it cleanly, snapshot the volume)
 # — it is never committed to git.
-ARG BASE_IMAGE=ghcr.io/jamesbraid/unifi-network:latest
+ARG BASE_IMAGE=ghcr.io/oddparts/unifi-network:latest
 FROM ${BASE_IMAGE}
 
 ADD seed.tgz /unifi/

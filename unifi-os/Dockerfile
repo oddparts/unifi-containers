@@ -23,7 +23,7 @@ FROM ${BASE_IMAGE}
 
 ARG UOS_VERSION=dev
 ARG REVISION=dev
-LABEL org.opencontainers.image.source="https://github.com/jamesbraid/unifi-containers" \
+LABEL org.opencontainers.image.source="https://github.com/oddparts/unifi-containers" \
       org.opencontainers.image.title="unifi-os-server" \
       org.opencontainers.image.description="UniFi OS Server as a test target" \
       org.opencontainers.image.version="${UOS_VERSION}" \

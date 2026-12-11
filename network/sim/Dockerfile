@@ -12,9 +12,9 @@
 #
 # Small context, unlike the base image: the shipped Python package and its
 # PYTHONPATH come from the base, so this adds only its own hook.
-#   docker build --build-arg BASE_IMAGE=ghcr.io/jamesbraid/unifi-network:10.4.57 \
+#   docker build --build-arg BASE_IMAGE=ghcr.io/oddparts/unifi-network:10.4.57 \
 #     -t unifi-network:10.4.57-sim network/sim/
-ARG BASE_IMAGE=ghcr.io/jamesbraid/unifi-network:latest
+ARG BASE_IMAGE=ghcr.io/oddparts/unifi-network:latest
 FROM ${BASE_IMAGE}
 
 # /usr/local/unifi/init.d, not /unifi/init.d: the base image declares

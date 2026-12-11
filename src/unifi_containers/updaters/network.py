@@ -59,7 +59,7 @@ README = "README.md"
 
 PKGSHA_RE = re.compile(r"^ARG PKGSHA256=(\S+)$", re.MULTILINE)
 README_ROW_RE = re.compile(
-    r"^\| `ghcr\.io/jamesbraid/unifi-network` \| \S+ \| \[Release notes\]\([^)]*\) \|$",
+    r"^\| `ghcr\.io/oddparts/unifi-network` \| \S+ \| \[Release notes\]\([^)]*\) \|$",
     re.MULTILINE,
 )
 
@@ -165,7 +165,7 @@ def rewrite_dockerfile(text: str, url: str, sha256: str) -> str:
 
 
 def rewrite_readme(text: str, version: str, link: str) -> str:
-    row = f"| `ghcr.io/jamesbraid/unifi-network` | {version} | [Release notes]({link}) |"
+    row = f"| `ghcr.io/oddparts/unifi-network` | {version} | [Release notes]({link}) |"
     text, n = README_ROW_RE.subn(row, text, count=1)
     if n != 1:
         raise RuntimeError("failed to rewrite README current-versions row")

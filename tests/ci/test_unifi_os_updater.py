@@ -68,8 +68,8 @@ UOS_SHA256_ARM64=222222222222222222222222222222222222222222222222222222222222222
 README = """# unifi-containers
 | Image | Version | Release notes |
 |---|---|---|
-| `ghcr.io/jamesbraid/unifi-network` | 10.4.57 | [Release notes](https://x) |
-| `ghcr.io/jamesbraid/unifi-os-server` | 5.1.21 | [Release notes](https://old) |
+| `ghcr.io/oddparts/unifi-network` | 10.4.57 | [Release notes](https://x) |
+| `ghcr.io/oddparts/unifi-os-server` | 5.1.21 | [Release notes](https://old) |
 """
 
 
@@ -105,8 +105,8 @@ def test_version_mismatch_raises():
 
 def test_rewrite_readme_row_targets_os_row_only():
     new = updater.rewrite_readme(README, "5.2.0", "https://new")
-    assert "| `ghcr.io/jamesbraid/unifi-os-server` | 5.2.0 | [Release notes](https://new) |" in new
-    assert "| `ghcr.io/jamesbraid/unifi-network` | 10.4.57 | [Release notes](https://x) |" in new
+    assert "| `ghcr.io/oddparts/unifi-os-server` | 5.2.0 | [Release notes](https://new) |" in new
+    assert "| `ghcr.io/oddparts/unifi-network` | 10.4.57 | [Release notes](https://x) |" in new
 
 
 def test_parse_release_names_what_it_did_find():

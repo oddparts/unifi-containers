@@ -16,15 +16,15 @@ Podman, Colima, Kubernetes.
 
 | Image | Product |
 |---|---|
-| `ghcr.io/jamesbraid/unifi-network` | UniFi Network Application (standalone) |
-| `ghcr.io/jamesbraid/unifi-os-server` | UniFi OS Server |
+| `ghcr.io/oddparts/unifi-network` | UniFi Network Application (standalone) |
+| `ghcr.io/oddparts/unifi-os-server` | UniFi OS Server |
 
 ## Current versions
 
 | Image | Version | Release notes |
 |---|---|---|
-| `ghcr.io/jamesbraid/unifi-network` | 10.6.109 | [Release notes](https://community.ui.com/releases/UniFi-Network-Application-10-6-109/772020d5-1426-4015-bbd6-631d28803933) |
-| `ghcr.io/jamesbraid/unifi-os-server` | 6.0.24 | [Release notes](https://community.ui.com/releases) |
+| `ghcr.io/oddparts/unifi-network` | 10.6.109 | [Release notes](https://community.ui.com/releases/UniFi-Network-Application-10-6-109/772020d5-1426-4015-bbd6-631d28803933) |
+| `ghcr.io/oddparts/unifi-os-server` | 6.0.24 | [Release notes](https://community.ui.com/releases) |
 
 The UOS images carry the **current** Network application, not the one the
 installer happened to bundle: the build runs the product's own updater
@@ -105,7 +105,7 @@ Copy the directory out, then hand it back to an emulator pointed at the
 console:
 
 ```bash
-docker create --name devices ghcr.io/jamesbraid/unifi-os-server:rc-migrated
+docker create --name devices ghcr.io/oddparts/unifi-os-server:rc-migrated
 docker cp devices:/usr/local/share/unifi-containers/devices ./devices
 docker rm devices
 
@@ -205,7 +205,7 @@ present — the three things that come up at different times during boot. So
 "wait for healthy" is the whole readiness contract:
 
 ```bash
-docker run -d --name unifi -p 8443:8443 ghcr.io/jamesbraid/unifi-network:sim
+docker run -d --name unifi -p 8443:8443 ghcr.io/oddparts/unifi-network:sim
 # wait for healthy, then:
 curl -ks -X POST -H 'Content-Type: application/json' \
   -d '{"username":"admin","password":"admin"}' https://localhost:8443/api/login
@@ -240,7 +240,7 @@ surfaces (see below), so their credentials differ.
 build time. Credentials: **`admin` / `unifi-containers-seeded`**
 
 ```bash
-docker run -d --name unifi -p 8443:8443 ghcr.io/jamesbraid/unifi-network:seeded
+docker run -d --name unifi -p 8443:8443 ghcr.io/oddparts/unifi-network:seeded
 # wait for healthy (healthcheck = seeded-login + v2 probes), then the API is yours:
 curl -ks -X POST -H 'Content-Type: application/json' \
   -d '{"username":"admin","password":"unifi-containers-seeded"}' \
@@ -370,7 +370,7 @@ login and UniFi rate-limits those globally.
 
 Set `READYZ_PORT` to move it, `READYZ_DISABLE=true` to switch it off.
 
-`ghcr.io/jamesbraid/unifi-os-server` runs the full UOS stack with systemd
+`ghcr.io/oddparts/unifi-os-server` runs the full UOS stack with systemd
 as PID 1, which needs an explicit runtime contract: a capability list (no
 privileged mode), AppArmor lifted (`apparmor=unconfined`), the host cgroup
 namespace with `/sys/fs/cgroup` mounted rw, and a tmpfs set.
@@ -384,7 +384,7 @@ it pulled instead of keeping its own copy:
 
 ```bash
 docker image inspect -f '{{index .Config.Labels "org.unifi-containers.runtime"}}' \
-  ghcr.io/jamesbraid/unifi-os-server:rc-seeded
+  ghcr.io/oddparts/unifi-os-server:rc-seeded
 ```
 
 [`schemas/runtime.schema.json`](schemas/runtime.schema.json) is the
@@ -439,7 +439,7 @@ hard-code it:
 
 ```bash
 docker image inspect -f '{{index .Config.Labels "org.unifi-containers.interface"}}' \
-  ghcr.io/jamesbraid/unifi-os-server:rc-upgrade
+  ghcr.io/oddparts/unifi-os-server:rc-upgrade
 ```
 
 Each variant's label is whole and claims only what that image has. A field

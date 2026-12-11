@@ -18,7 +18,7 @@ def test_a_tag_reads_left_to_right():
     rel = release.parse(STABLE)
     assert (rel.product, rel.upstream, rel.revision) == ("network", "10.4.57", 1)
     assert rel.version == "10.4.57-1"
-    assert rel.image == "ghcr.io/jamesbraid/unifi-network"
+    assert rel.image == "ghcr.io/oddparts/unifi-network"
 
 
 def test_a_retired_rc_tag_is_not_a_release():

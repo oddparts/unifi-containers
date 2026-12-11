@@ -23,10 +23,10 @@ permissions:
   packages: write
 
 env:
-  IMAGE: ghcr.io/jamesbraid/unifi-os-server
+  IMAGE: ghcr.io/oddparts/unifi-os-server
   # Its own staging package, so a GA release running at the same time cannot
   # delete this one's per-arch images out from under it.
-  STAGING: ghcr.io/jamesbraid/unifi-os-server-rc-staging
+  STAGING: ghcr.io/oddparts/unifi-os-server-rc-staging
   PINS: unifi-os/pins-rc.env
 
 jobs:
@@ -237,6 +237,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api --method DELETE /user/packages/container/unifi-os-server-rc-staging \
+          gh api --method DELETE /orgs/oddparts/packages/container/unifi-os-server-rc-staging \
             && echo "staging package deleted" \
             || echo "::warning::could not delete the staging package; it holds no published image"

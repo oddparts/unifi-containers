@@ -12,7 +12,7 @@ permissions:
   packages: write
 
 env:
-  IMAGE: ghcr.io/jamesbraid/unifi-os-server
+  IMAGE: ghcr.io/oddparts/unifi-os-server
   # Per-arch images land here, never in the published package. `imagetools
   # create` copies the manifests AND their blobs into the target repository —
   # verified against a registry: the child manifest and its layers both resolve
@@ -23,7 +23,7 @@ env:
   # `staging-*` tags per release: within one repository the pushed manifests ARE
   # the manifest-list children, so the tags cannot be removed without deleting
   # the image they point into.
-  STAGING: ghcr.io/jamesbraid/unifi-os-server-staging
+  STAGING: ghcr.io/oddparts/unifi-os-server-staging
 
 jobs:
   build:
@@ -229,6 +229,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api --method DELETE /user/packages/container/unifi-os-server-staging \
+          gh api --method DELETE /orgs/oddparts/packages/container/unifi-os-server-staging \
             && echo "staging package deleted" \
             || echo "::warning::could not delete the staging package; it holds no published image"

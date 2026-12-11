@@ -18,9 +18,9 @@ from dataclasses import dataclass
 from packaging.version import Version
 
 IMAGES = {
-    "network": "ghcr.io/jamesbraid/unifi-network",
-    "unifi-os": "ghcr.io/jamesbraid/unifi-os-server",
-    "unifi-os-rc": "ghcr.io/jamesbraid/unifi-os-server",
+    "network": "ghcr.io/oddparts/unifi-network",
+    "unifi-os": "ghcr.io/oddparts/unifi-os-server",
+    "unifi-os-rc": "ghcr.io/oddparts/unifi-os-server",
 }
 
 _GA_VARIANTS = {"base": "", "sim": "-sim", "seeded": "-seeded"}

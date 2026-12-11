@@ -17,7 +17,7 @@
 # Build against a seeded image whose app is the version to upgrade FROM:
 #   docker build --build-arg BASE_IMAGE=unifi-os-server:6.0.21-app10-seeded \
 #     --build-arg UPGRADE_APP_VERSION=11.0.104-37279-1 unifi-os/upgrade/
-ARG BASE_IMAGE=ghcr.io/jamesbraid/unifi-os-server:rc-seeded
+ARG BASE_IMAGE=ghcr.io/oddparts/unifi-os-server:rc-seeded
 FROM ${BASE_IMAGE}
 
 ARG UPGRADE_APP_VERSION

@@ -46,7 +46,7 @@ def test_plan_refuses_a_legacy_tag_with_the_expected_format():
 def test_plan_emits_the_values_the_workflows_read():
     assert emitted("network/10.4.57-1", []) == {
         "publish": "true",
-        "image": "ghcr.io/jamesbraid/unifi-network",
+        "image": "ghcr.io/oddparts/unifi-network",
         "variants": "base sim seeded",
         "push_base": "10.4.57",
         "push_sim": "10.4.57-sim",
@@ -97,7 +97,7 @@ def test_rerunning_an_older_builds_workflow_publishes_nothing():
 def test_the_rc_lane_publishes_its_own_variants_and_names():
     assert emitted("unifi-os-rc/6.0.21-1", ["unifi-os/5.1.42-1"]) == {
         "publish": "true",
-        "image": "ghcr.io/jamesbraid/unifi-os-server",
+        "image": "ghcr.io/oddparts/unifi-os-server",
         "variants": "base seeded upgrade migrated migrated_zbf",
         "push_base": "6.0.21-rc",
         "push_seeded": "6.0.21-rc-seeded",

@@ -12,12 +12,12 @@ permissions:
   packages: write
 
 env:
-  IMAGE: ghcr.io/jamesbraid/unifi-network
+  IMAGE: ghcr.io/oddparts/unifi-network
   # Per-arch images land here, never in the published package. `imagetools
   # create` copies manifests and their blobs into the target repository, so the
   # published image does not depend on this package and it is thrown away at the
   # end. Same arrangement as the UniFi OS lane, for the same reason.
-  STAGING: ghcr.io/jamesbraid/unifi-network-staging
+  STAGING: ghcr.io/oddparts/unifi-network-staging
 
 jobs:
   # Each arch builds and boots on its own runner. This lane used to build
@@ -274,6 +274,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api --method DELETE /user/packages/container/unifi-network-staging \
+          gh api --method DELETE /orgs/oddparts/packages/container/unifi-network-staging \
             && echo "staging package deleted" \
             || echo "::warning::could not delete the staging package; it holds no published image"

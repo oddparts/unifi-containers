@@ -15,7 +15,7 @@
 #                  https://localhost:11443/api/auth/login
 services:
   unifi-os:
-    image: ghcr.io/jamesbraid/unifi-os-server:${TAG:-sim}
+    image: ghcr.io/oddparts/unifi-os-server:${TAG:-sim}
     cgroup: host
     cap_drop: [ALL]
     cap_add:

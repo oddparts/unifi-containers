@@ -3,7 +3,7 @@
 # Owner admin, no UI account, no cloud/SSO, no setup wizard — so a harness can
 # log in to the UOS API on :443 immediately:
 #   docker run -d -p 11443:443 [contract flags] \
-#     ghcr.io/jamesbraid/unifi-os-server:seeded
+#     ghcr.io/oddparts/unifi-os-server:seeded
 #   curl -ksX POST -H 'Content-Type: application/json' \
 #     -d '{"username":"admin","password":"admin"}' https://localhost:11443/api/auth/login
 #
@@ -23,9 +23,9 @@
 # inherits PYTHONPATH and the shipped package from the base.
 #
 # Build against a published base tag:
-#   docker build --build-arg BASE_IMAGE=ghcr.io/jamesbraid/unifi-os-server:5.1.21 \
+#   docker build --build-arg BASE_IMAGE=ghcr.io/oddparts/unifi-os-server:5.1.21 \
 #     -t unifi-os-server:5.1.21-seeded unifi-os/seeded/
-ARG BASE_IMAGE=ghcr.io/jamesbraid/unifi-os-server:latest
+ARG BASE_IMAGE=ghcr.io/oddparts/unifi-os-server:latest
 FROM ${BASE_IMAGE}
 
 # The two flags that make this variant what it is. Kept as ENV so the seed unit

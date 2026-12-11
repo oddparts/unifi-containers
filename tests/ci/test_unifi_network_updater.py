@@ -78,7 +78,7 @@ ARG PKGSHA256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 README = """# unifi-containers
 | Image | Version | Release notes |
 |---|---|---|
-| `ghcr.io/jamesbraid/unifi-network` | 10.0.162 | [Release notes](https://old) |
+| `ghcr.io/oddparts/unifi-network` | 10.0.162 | [Release notes](https://old) |
 """
 
 
@@ -171,8 +171,7 @@ def test_rewrite_dockerfile_raises_without_pins():
 def test_rewrite_readme_row():
     new = updater.rewrite_readme(README, "10.4.57", "https://new-notes")
     assert (
-        "| `ghcr.io/jamesbraid/unifi-network` | 10.4.57 | [Release notes](https://new-notes) |"
-        in new
+        "| `ghcr.io/oddparts/unifi-network` | 10.4.57 | [Release notes](https://new-notes) |" in new
     )
     assert "https://old" not in new
 

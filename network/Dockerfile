@@ -18,7 +18,7 @@ ARG REVISION=dev
 # (schemas/interface.schema.json). Its source is
 # unifi_containers.testing.interface("network"), and each variant restates it
 # whole; a CI test fails when they disagree.
-LABEL org.opencontainers.image.source="https://github.com/jamesbraid/unifi-containers" \
+LABEL org.opencontainers.image.source="https://github.com/oddparts/unifi-containers" \
       org.opencontainers.image.title="unifi-network" \
       org.opencontainers.image.description="UniFi Network Application as a test target" \
       org.opencontainers.image.version="${VERSION}" \
