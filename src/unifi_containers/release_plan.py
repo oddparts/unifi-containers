@@ -6,6 +6,7 @@ exits 1 on disagreement, so a mis-typed tag fails at the workflow's first step.
 
 import sys
 from dataclasses import dataclass
+from typing import Optional
 
 from unifi_containers import gitops, pins, release
 
@@ -14,20 +15,23 @@ from unifi_containers import gitops, pins, release
 class Plan:
     release: release.Release
     pinned: str
+    #: The X.Y.Z of the Network app a UniFi OS product pins, which leads its
+    #: image tags. None for the standalone network product.
+    network: Optional[str]
     #: The newest build of this upstream version on this channel.
     newest_build: bool
     #: The highest release of this product, which carries its floating names.
     top: bool
 
 
-def plan(git_tag, tags, pinned_lookup=pins.pinned_version):
+def plan(git_tag, tags, pinned_lookup=pins.pinned_version, app_lookup=pins.pinned_app_version):
     """A Plan for a release tag, or raise ValueError."""
     rel = release.parse(git_tag)
     if rel is None:
         raise ValueError(
             f"{git_tag!r} is not a release tag. Expected "
             f"<product>/<version>-<revision>, e.g. network/10.4.57-1 or "
-            f"unifi-os/5.1.21-3"
+            f"uos-network10/6.0.24-3"
         )
 
     pinned = pinned_lookup(rel.product)
@@ -38,9 +42,15 @@ def plan(git_tag, tags, pinned_lookup=pins.pinned_version):
             f"image built from a different upstream version than its tag says."
         )
 
+    network = app_lookup(rel.product)
+    # Raises before anything is built when a UniFi OS pin has no app version,
+    # rather than after, when the push targets turn out to be unnameable.
+    release.version_prefix(rel, network)
+
     return Plan(
         release=rel,
         pinned=pinned,
+        network=network,
         newest_build=release.is_highest_build(tags, rel),
         top=release.is_highest_stable(tags, rel),
     )
@@ -53,7 +63,7 @@ def emit(plan, stream):
     version-level tag, and the unqualified names are pointed at that digest after.
     """
     rel = plan.release
-    version = release.version_tags(rel) if plan.newest_build else {}
+    version = release.version_tags(rel, plan.network) if plan.newest_build else {}
     variants = release.VARIANTS[rel.product]
     values = [
         ("publish", "true" if plan.newest_build else "false"),
@@ -89,8 +99,10 @@ def report(tag, github=False):
     print(f"{rel.product}: {rel.upstream}, build {rel.revision}")
     print(f"  image        {rel.image}")
     print(f"  pinned       {result.pinned}")
+    if result.network:
+        print(f"  network      {result.network}")
     print(f"  newest build {result.newest_build}")
     print(f"  highest      {result.top}")
-    sliding = release.sliding_tags(rel, result.newest_build, result.top)
+    sliding = release.sliding_tags(rel, result.newest_build, result.top, result.network)
     print(f"  tags         {' '.join(sliding) or '(none)'}")
     return 0

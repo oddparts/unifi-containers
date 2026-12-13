@@ -1,5 +1,5 @@
 # Cut a release tag when a push makes one due: the pinned version has no
-# release tag yet, or (for unifi-os) the pins changed since the last one. A
+# release tag yet, or (for uos-network10) the pins changed since the last one. A
 # content check, so it is idempotent and cuts nothing when nothing is due.
 # Forge only — the mirror's copy of this workflow skips on the server guard.
 name: tag

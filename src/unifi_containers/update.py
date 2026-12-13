@@ -1,7 +1,7 @@
 """Cron driver: run one updater lane and open its bump PR.
 
-Most lanes' PRs merge themselves once checks pass. The rc lane's do not: a new
-Network version is a decision, so its PR waits for a person.
+Most lanes' PRs merge themselves once checks pass. The network11 lane's do
+not: a new Network version is a decision, so its PR waits for a person.
 
 Every endpoint comes from the CI_* variables; the credential is UNIFI_BOT_TOKEN.
 """
@@ -35,20 +35,20 @@ LANES = {
         ("network/Dockerfile", "README.md"),
         "main",
     ),
-    "uos": Lane(
+    "network10": Lane(
         lambda: uos_updater.bump(write=True),
-        "unifi-os",
-        ("unifi-os/pins.env", "README.md"),
+        "uos-network10",
+        (uos_updater.PINS, "README.md"),
         "main",
     ),
-    "rc": Lane(
-        lambda: uos_updater.bump_rc_app(write=True),
-        "unifi-os-rc",
-        (uos_updater.RC_PINS,),
+    "network11": Lane(
+        lambda: uos_updater.bump_network11_app(write=True),
+        "uos-network11",
+        (uos_updater.NETWORK11_PINS,),
         "main",
         automerge=False,
         title="bump Network to {version}",
-        body=uos_updater.rc_app_pr_body,
+        body=uos_updater.network11_pr_body,
     ),
 }
 
@@ -141,9 +141,9 @@ def run_lane(lane):
     target = gitops.push_target()
 
     # Start from this lane's base, not from wherever the previous lane finished.
-    # The lanes are consecutive steps in one workspace, so without this the uos
-    # bump is computed against — and committed on top of — the network lane's
-    # bump, and its PR auto-merges that to main.
+    # The lanes are consecutive steps in one workspace, so without this the
+    # network10 bump is computed against — and committed on top of — the
+    # stable lane's bump, and its PR auto-merges that to main.
     gitops.reset_to_remote_branch(target.url, LANES[lane].base, token=target.token, repo=repo)
 
     version = LANES[lane].bump()

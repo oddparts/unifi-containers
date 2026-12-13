@@ -17,48 +17,80 @@ Podman, Colima, Kubernetes.
 | Image | Product |
 |---|---|
 | `ghcr.io/oddparts/unifi-network` | UniFi Network Application (standalone) |
-| `ghcr.io/oddparts/unifi-os-server` | UniFi OS Server |
+| `ghcr.io/oddparts/unifi-os-server` | UniFi OS Server, in two lanes: `network10` and `network11` |
+
+Releases from before the move to `oddparts` stay published under
+`ghcr.io/jamesbraid/unifi-network` and `ghcr.io/jamesbraid/unifi-os-server`.
+Those images are frozen: nothing builds them or moves their tags any more.
 
 ## Current versions
 
 | Image | Version | Release notes |
 |---|---|---|
 | `ghcr.io/oddparts/unifi-network` | 10.6.109 | [Release notes](https://community.ui.com/releases/UniFi-Network-Application-10-6-109/772020d5-1426-4015-bbd6-631d28803933) |
-| `ghcr.io/oddparts/unifi-os-server` | 6.0.24 | [Release notes](https://community.ui.com/releases) |
+| `ghcr.io/oddparts/unifi-os-server:network10` | 6.0.24 | [Release notes](https://community.ui.com/releases) |
+| `ghcr.io/oddparts/unifi-os-server:network11` | 6.0.21 | [Release notes](https://community.ui.com/releases) |
 
-The GA UOS images carry the Network application the installer bundles. When the
-nightly updater moves `UOS_VERSION`, it reads the new installer's own dpkg
-status (over HTTP ranges, without downloading the installer) and pins that
+The `unifi-os-server` versions are UniFi OS versions; each lane's Network
+version is in its pins file and leads its image tags (see below).
+
+## The two UniFi OS lanes
+
+`unifi-os-server` is published in two lanes, named for the Network application
+they test. They share the package; what differs is where the Network comes
+from.
+
+| Lane | Pins | UniFi OS | Network |
+|---|---|---|---|
+| `network10` | `unifi-os/pins-network10.env` | the newest release, followed nightly | whatever that installer bundles (10.6.x today) |
+| `network11` | `unifi-os/pins-network11.env` | UniFi OS 6, set by hand | a Network 11 release, chosen by hand |
+
+Every version tag carries both versions, Network first: `10.6.109-uos6.0.24`
+is Network 10.6.109 on UniFi OS 6.0.24. A UniFi OS version alone would not
+say which Network an image runs, and both lanes can pin the same one.
+
+The `network10` lane carries the Network application the installer bundles.
+When the nightly updater moves `UOS_VERSION`, it reads the new installer's own
+dpkg status (over HTTP ranges, without downloading the installer) and pins that
 Network version with it. The build installs the pin through the product's own
 updater (`uos runnable install unifi`), the same OTA a real console performs.
 The Network version is on every UOS image as the OCI label
 `org.unifi-containers.network-version`, and at runtime in `stat/sysinfo`.
 
-### Release candidates: UniFi OS Server 6 and Network 11
+| Variant | Image tags |
+|---|---|
+| Base | `N.N.N-uosX.Y.Z`, `network10` |
+| Simulation | `N.N.N-uosX.Y.Z-sim`, `network10-sim` |
+| Seeded | `N.N.N-uosX.Y.Z-seeded`, `network10-seeded` |
 
-Network 11 needs UniFi OS 6, which so far exists only as a release candidate,
-and Ubiquiti publishes no standalone Network 11 at all. So `unifi-os-server`
-has a second lane, under `-rc` names, pinned in `unifi-os/pins-rc.env`. It is
-cut by hand from versions the community releases API states are RCs, and it
-never moves `latest`, `sim` or `seeded`.
+### Network 11
+
+Network 11 needs UniFi OS 6, and Ubiquiti publishes no standalone Network 11
+at all, so the `network11` lane is the only way to test it. Its UniFi OS pins
+are set by hand from the community releases API, which also lists builds the
+firmware API does not. Its releases are cut by hand too, never by CI on its
+own, and they never move the `network10` names.
 
 The nightly updater watches UniFi's uos-deb13 Network channel for this lane.
-When a release newer than `UOS_APP_TRIAGED` in `pins-rc.env` appears, it opens
-a PR moving the lane's Network pin, with the release date and the package's
-dependencies in the body. That PR never merges or tags itself: a new Network
-version is a deliberate move.
+When a release newer than `UOS_APP_TRIAGED` in `pins-network11.env` appears, it
+opens a PR moving the lane's Network pin, with the release date and the
+package's dependencies in the body. That PR never merges or tags itself: a new
+Network version is a deliberate move.
 
 | Variant | Image tags | What it is |
 |---|---|---|
-| Base | `X.Y.Z-rc`, `rc` | UniFi OS 6 with the pinned Network 11 |
-| Seeded | `X.Y.Z-rc-seeded`, `rc-seeded` | the same, with the owner and an X-API-KEY seeded |
-| Upgrade | `X.Y.Z-rc-upgrade`, `rc-upgrade` | seeded, on Network 10.x, with Network 11 staged |
-| Migrated | `X.Y.Z-rc-migrated`, `rc-migrated` | seeded, with a fixture site written on 10.x and already upgraded |
-| Migrated, zone-based | `X.Y.Z-rc-migrated-zbf`, `rc-migrated-zbf` | the same, converted to the zone-based firewall before the upgrade |
+| Base | `N.N.N-uosX.Y.Z`, `network11` | UniFi OS 6 with the pinned Network 11 |
+| Seeded | `N.N.N-uosX.Y.Z-seeded`, `network11-seeded` | the same, with the owner and an X-API-KEY seeded |
+| Upgrade | `N.N.N-uosX.Y.Z-upgrade`, `network11-upgrade` | seeded, on Network 10.x, with Network 11 staged |
+| Migrated | `N.N.N-uosX.Y.Z-migrated`, `network11-migrated` | seeded, with a fixture site written on 10.x and already upgraded |
+| Migrated, zone-based | `N.N.N-uosX.Y.Z-migrated-zbf`, `network11-migrated-zbf` | the same, converted to the zone-based firewall before the upgrade |
 
-There is no `-rc-sim`, because Network 11 removed simulation mode: the 11.x
-jars no longer contain `is_simulation` or any `demo.*` key. Devices come from
-real adoption.
+`N.N.N` is the Network 11 version the base and seeded images run; the upgrade
+variant starts on 10.x and upgrades to it.
+
+There is no `network11-sim`, because Network 11 removed simulation mode: the
+11.x jars no longer contain `is_simulation` or any `demo.*` key. Devices come
+from real adoption.
 
 The upgrade variant exists because Network 11 moves the controller database
 from MongoDB to PostgreSQL and re-keys every ObjectId to a UUID, but only
@@ -112,7 +144,7 @@ Copy the directory out, then hand it back to an emulator pointed at the
 console:
 
 ```bash
-docker create --name devices ghcr.io/oddparts/unifi-os-server:rc-migrated
+docker create --name devices ghcr.io/oddparts/unifi-os-server:network11-migrated
 docker cp devices:/usr/local/share/unifi-containers/devices ./devices
 docker rm devices
 
@@ -138,18 +170,24 @@ will say whether the console's device records carry the key to check.
 
 ## Tags
 
+`unifi-network`:
+
 | Variant | Image tags |
 |---|---|
 | Base | `X.Y.Z`, `latest` |
 | Simulation | `X.Y.Z-sim`, `sim` |
 | Seeded | `X.Y.Z-seeded`, `seeded` |
 
-`X.Y.Z` is the upstream version. Build numbers are a git concept and never
-appear as an image tag: `X.Y.Z-sim` is the current build of that upstream
-version, and it moves when we rebuild the image without an upstream change — a
-Dockerfile or healthcheck fix. `latest` / `sim` / `seeded` follow the *highest*
-stable upstream version, not the most recent release, so rebuilding an older
-version does not drag them backwards.
+`X.Y.Z` is the upstream version. `unifi-os-server` names its versions
+`N.N.N-uosX.Y.Z` and slides `network10*` and `network11*` instead of `latest`;
+see the two UniFi OS lanes above.
+
+Build numbers are a git concept and never appear as an image tag: `X.Y.Z-sim`
+is the current build of that upstream version, and it moves when we rebuild
+the image without an upstream change — a Dockerfile or healthcheck fix. The
+unqualified names (`latest`, `network10-sim`, `network11-seeded`, ...) follow
+the product's *highest* release, not its most recent one, so rebuilding an
+older version does not drag them backwards.
 
 **For something that never moves, pin the digest** (`image@sha256:…`). Every
 other name slides. `docker inspect` reports what you actually have in
@@ -163,9 +201,12 @@ than repointing at an old one.
 ### Cutting a release
 
 Git tags are product-scoped and carry the build number:
-`network/10.4.57-1`, `unifi-os/5.1.21-3`.
+`network/10.6.109-4`, `uos-network10/6.0.24-1`, `uos-network11/6.0.21-1`. A
+UniFi OS lane's tag names the UniFi OS version its pins file holds; the Network
+version comes from the same file when the image tags are made.
 
-Only GA upstream versions are built. Ubiquiti publishes release candidates too,
+The nightly updaters pin GA upstream versions only. Ubiquiti publishes release
+candidates too,
 and the community feed cannot tell you which is which — it carries no channel
 field at all, so a candidate and a GA release appear identically. The channel is
 stated in the firmware API, which is what the updater asks.
@@ -191,7 +232,11 @@ no tag yet and cuts build 1. A rebuild is deliberate:
 ```bash
 unifi-containers cut-release --all                      # what is due; no --push, no tag
 unifi-containers cut-release network --rebuild --push   # next build of the pinned version
+unifi-containers cut-release uos-network11 --push       # the network11 lane, by hand
 ```
+
+`--all`, which CI runs on every push to main, covers `network` and
+`uos-network10`. `uos-network11` is only ever cut by name.
 
 Pushing the tag is the whole release trigger: the mirror to GitHub syncs on
 push, so a tag reaching the canonical repo reaches the image build by itself.
@@ -201,6 +246,11 @@ Tags from before this scheme are archived under `legacy/` and still
 checkout-able. They were not renamed because they could not be: `v10.4.57` and
 `v10.4.57-1` are different commits and were different published releases, so
 both would have mapped onto `network/10.4.57-1`.
+
+The UniFi OS lanes were once named by release stage, with git tags under
+`unifi-os/` and `unifi-os-rc/`. Those tags stay in the repository, but they are
+not releases any more: nothing builds from them, and they don't count toward
+build numbers. The images they published stay under `ghcr.io/jamesbraid`.
 
 ## Simulation mode
 
@@ -254,9 +304,10 @@ curl -ks -X POST -H 'Content-Type: application/json' \
   https://localhost:8443/api/login
 ```
 
-**`unifi-os-server:seeded`** — the UOS first-run setup is completed
-headlessly at first boot via unifi-core's own `/api/setup` (no UI account,
-no cloud/SSO), giving an **Owner** admin on the UOS-native API (`:443`).
+**`unifi-os-server:network10-seeded`** (and `network11-seeded`) — the UOS
+first-run setup is completed headlessly at first boot via unifi-core's own
+`/api/setup` (no UI account, no cloud/SSO), giving an **Owner** admin on the
+UOS-native API (`:443`).
 This is the future-proof surface: it works regardless of the bundled
 Network App. It seeds no demo devices — for fake devices on the Network App
 API use `-sim` (the two setup paths are mutually exclusive; see below).
@@ -264,7 +315,7 @@ Credentials: **`admin` / `admin`** (override with `UOS_ADMIN_USER` /
 `UOS_ADMIN_PASS`; also `UOS_COUNTRY`, `UOS_TIMEZONE`).
 
 ```bash
-TAG=seeded docker compose -f unifi-os/examples/docker-compose.yml up --wait
+TAG=network10-seeded docker compose -f unifi-os/examples/docker-compose.yml up --wait
 # healthcheck = API-key probe + ucore-login probe + v2 probe; then:
 curl -ks -X POST -H 'Content-Type: application/json' \
   -d '{"username":"admin","password":"admin"}' \
@@ -391,7 +442,7 @@ it pulled instead of keeping its own copy:
 
 ```bash
 docker image inspect -f '{{index .Config.Labels "org.unifi-containers.runtime"}}' \
-  ghcr.io/oddparts/unifi-os-server:rc-seeded
+  ghcr.io/oddparts/unifi-os-server:network11-seeded
 ```
 
 [`schemas/runtime.schema.json`](schemas/runtime.schema.json) is the
@@ -419,7 +470,7 @@ and the two test variants target one each:
   proxy, so tests hit it directly with no SSO dance:
 
 ```bash
-TAG=sim docker compose -f unifi-os/examples/docker-compose.yml up --wait
+TAG=network10-sim docker compose -f unifi-os/examples/docker-compose.yml up --wait
 curl -X POST -H 'Content-Type: application/json' \
   -d '{"username":"admin","password":"admin"}' http://localhost:7443/api/login
 ```
@@ -446,7 +497,7 @@ hard-code it:
 
 ```bash
 docker image inspect -f '{{index .Config.Labels "org.unifi-containers.interface"}}' \
-  ghcr.io/oddparts/unifi-os-server:rc-upgrade
+  ghcr.io/oddparts/unifi-os-server:network11-upgrade
 ```
 
 Each variant's label is whole and claims only what that image has. A field
@@ -457,9 +508,9 @@ that is absent means the image doesn't offer it.
 | `readiness` | every image | `GET /readyz` on 9099, as above. `latched` is true where the probe proves readiness once per boot (`-sim`, `-seeded`, and the variants built on `-seeded`): from then on it answers 200 until the container restarts, through an in-place upgrade too. It is false on the base images, whose probe asks the app every time. |
 | `credentials` | `unifi-os-server` `-seeded`, `-upgrade`, `-migrated`; `unifi-network` `-seeded` | the seeded admin and which API it logs in to: `admin`/`admin` on the UniFi OS API, `admin`/`unifi-containers-seeded` on the Network app |
 | `api_key_file` | `unifi-os-server` `-seeded`, `-upgrade`, `-migrated` | `/unifi/api-key` |
-| `upgrade` | `-rc-upgrade` | the command (`python3 -m unifi_runtime.upgrade`), and the `upgrade.json` and `id-mapping.json` it leaves. Exit 0 means the upgrade is done; readiness is no signal, since it stays 200 throughout. |
-| `fixture` | `-rc-migrated`, `-rc-migrated-zbf` | `fixture-report.json`, `fixture-before.json`, `fixture-after.json`, `id-mapping.json` and `upgrade.json`, all under `/unifi` |
-| `emulated_devices` | `-rc-migrated`, `-rc-migrated-zbf` | the saved state of the fleet the console has adopted: `state_dir` for unifi-emu's `-state-dir`, `herder_request` for the herder. See "Resuming the migrated fixture's devices". |
+| `upgrade` | `network11` `-upgrade` | the command (`python3 -m unifi_runtime.upgrade`), and the `upgrade.json` and `id-mapping.json` it leaves. Exit 0 means the upgrade is done; readiness is no signal, since it stays 200 throughout. |
+| `fixture` | `network11` `-migrated`, `-migrated-zbf` | `fixture-report.json`, `fixture-before.json`, `fixture-after.json`, `id-mapping.json` and `upgrade.json`, all under `/unifi` |
+| `emulated_devices` | `network11` `-migrated`, `-migrated-zbf` | the saved state of the fleet the console has adopted: `state_dir` for unifi-emu's `-state-dir`, `herder_request` for the herder. See "Resuming the migrated fixture's devices". |
 
 The simulation variants' demo login (`admin`/`admin`) is not in the label:
 it is the Network app's demo account, described under Simulation mode.

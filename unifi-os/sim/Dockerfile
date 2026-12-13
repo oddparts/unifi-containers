@@ -5,7 +5,7 @@
 # is enabled by default: publish 7443 and a test harness needs no UOS SSO
 # dance at all:
 #   docker run -d -p 7443:7443 [contract flags] \
-#     ghcr.io/oddparts/unifi-os-server:sim
+#     ghcr.io/oddparts/unifi-os-server:network10-sim
 #   curl -X POST -H 'Content-Type: application/json' \
 #     -d '{"username":"admin","password":"admin"}' http://localhost:7443/api/login
 #
@@ -13,9 +13,9 @@
 # inherits PYTHONPATH and the shipped package from the base.
 #
 # Build against a published base tag:
-#   docker build --build-arg BASE_IMAGE=ghcr.io/oddparts/unifi-os-server:5.1.21 \
-#     -t unifi-os-server:5.1.21-sim unifi-os/sim/
-ARG BASE_IMAGE=ghcr.io/oddparts/unifi-os-server:latest
+#   docker build --build-arg BASE_IMAGE=ghcr.io/oddparts/unifi-os-server:10.6.109-uos6.0.24 \
+#     -t unifi-os-server:10.6.109-uos6.0.24-sim unifi-os/sim/
+ARG BASE_IMAGE=ghcr.io/oddparts/unifi-os-server:network10
 FROM ${BASE_IMAGE}
 
 # This variant always wants the direct port, so it is enabled here rather than

@@ -4,18 +4,20 @@
 # set. Every image carries it in its org.unifi-containers.runtime label.
 #
 # Two ready-to-test variants (`docker compose up --wait` returns when healthy):
-#   TAG=sim    — Network App demo: admin/admin + seeded demo devices on the
-#                direct Network API port 7443 (plain HTTP -> :8081). The UOS
-#                ucore API (:443) is left unconfigured in this variant.
-#                Login: curl -X POST -d '{"username":"admin","password":"admin"}' \
-#                  http://localhost:7443/api/login
-#   TAG=seeded — UOS-native: headless-seeded Owner admin on the UOS ucore API
-#                (:443), no wizard, no cloud, no demo devices.
-#                Login: curl -ksX POST -d '{"username":"admin","password":"admin"}' \
-#                  https://localhost:11443/api/auth/login
+#   TAG=network10-sim    — Network App demo: admin/admin + seeded demo
+#                          devices on the direct Network API port 7443 (plain
+#                          HTTP -> :8081). The UOS ucore API (:443) is left
+#                          unconfigured in this variant.
+#                          Login: curl -X POST -d '{"username":"admin","password":"admin"}' \
+#                            http://localhost:7443/api/login
+#   TAG=network10-seeded — UOS-native: headless-seeded Owner admin on the UOS
+#                          ucore API (:443), no wizard, no cloud, no demo
+#                          devices. network11-seeded works the same way.
+#                          Login: curl -ksX POST -d '{"username":"admin","password":"admin"}' \
+#                            https://localhost:11443/api/auth/login
 services:
   unifi-os:
-    image: ghcr.io/oddparts/unifi-os-server:${TAG:-sim}
+    image: ghcr.io/oddparts/unifi-os-server:${TAG:-network10-sim}
     cgroup: host
     cap_drop: [ALL]
     cap_add:

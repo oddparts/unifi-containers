@@ -192,8 +192,9 @@ def interface(variant: str) -> dict[str, Any]:
 def _pin(variable: str, default: str | None) -> str | None:
     """An image tag, overridable so a workflow can point a test at a just-built tag.
 
-    `none` means the lane under test has no such variant — the RC lane has no
-    sim, since Network 11 dropped simulation mode — and its tests drop out.
+    `none` means the lane under test has no such variant — the Network 11 lane
+    has no sim, since Network 11 dropped simulation mode — and its tests drop
+    out.
     """
     value = os.environ.get(variable) or default
     return None if value == "none" else value
@@ -211,7 +212,7 @@ UOS_SIM_IMAGE = _pin("UNIFI_TEST_UOS_SIM_IMAGE", "ghcr.io/jamesbraid/unifi-os-se
 UOS_SEEDED_IMAGE = _pin(
     "UNIFI_TEST_UOS_SEEDED_IMAGE", "ghcr.io/jamesbraid/unifi-os-server:5.1.21-seeded"
 )
-#: Only the RC lane builds these, so there is no default to fall back to.
+#: Only the Network 11 lane builds these, so there is no default to fall back to.
 UOS_UPGRADE_IMAGE = _pin("UNIFI_TEST_UOS_UPGRADE_IMAGE", None)
 UOS_MIGRATED_IMAGE = _pin("UNIFI_TEST_UOS_MIGRATED_IMAGE", None)
 UOS_MIGRATED_ZBF_IMAGE = _pin("UNIFI_TEST_UOS_MIGRATED_ZBF_IMAGE", None)

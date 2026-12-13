@@ -24,15 +24,15 @@ app = typer.Typer(add_completion=False, help=__doc__, no_args_is_help=True)
 
 PRODUCTS = sorted(release.IMAGES)
 #: What `cut-release --all` considers, which is what CI runs on every push to
-#: main. The RC lane is cut by name, by hand: a candidate is published because
-#: someone decided to, never because its pins merged.
-AUTO_PRODUCTS = [product for product in PRODUCTS if product != "unifi-os-rc"]
+#: main. The Network 11 lane is cut by name, by hand: a new Network 11 is
+#: published because someone decided to, never because its pins merged.
+AUTO_PRODUCTS = [product for product in PRODUCTS if product != "uos-network11"]
 
 
 @app.command("cut-release")
 def cut_release_cmd(
     product: Optional[str] = typer.Argument(None, help=f"one of {', '.join(PRODUCTS)}"),
-    every: bool = typer.Option(False, "--all", help="consider every GA product; what CI runs"),
+    every: bool = typer.Option(False, "--all", help="every product CI cuts on its own"),
     rebuild: bool = typer.Option(False, "--rebuild", help="next build of the pinned version"),
     push: bool = typer.Option(False, "--push"),
 ):
@@ -87,8 +87,8 @@ def extract_uos_cmd(
 
 
 @app.command("update")
-def update_cmd(lane: str = typer.Argument(..., help="stable, uos or rc")):
-    """Run one updater lane and open its bump PR (auto-merging except rc)."""
+def update_cmd(lane: str = typer.Argument(..., help="stable, network10 or network11")):
+    """Run one updater lane and open its bump PR (auto-merging except network11)."""
     if lane not in update.LANES:
         raise typer.BadParameter(f"unknown lane {lane!r}; expected {sorted(update.LANES)}")
     raise typer.Exit(update.run_lane(lane))
@@ -96,16 +96,17 @@ def update_cmd(lane: str = typer.Argument(..., help="stable, uos or rc")):
 
 @app.command("bump-pins")
 def bump_pins_cmd(
-    product: str = typer.Argument(..., help=f"one of {', '.join(PRODUCTS)}"),
+    product: str = typer.Argument(..., help="network or uos-network10"),
     write: bool = typer.Option(False, "--write", help="rewrite the pins and README"),
 ):
     """Rewrite the pins to the newest upstream release. Prints the version, or nothing."""
     if product == "network":
         version = network_updater.bump(write=write)
-    elif product == "unifi-os":
+    elif product == "uos-network10":
         version = uos_updater.bump(write=write)
     else:
-        raise typer.BadParameter(f"unknown product {product!r}; expected one of {PRODUCTS}")
+        # uos-network11's Network is chosen, not followed: see `update network11`.
+        raise typer.BadParameter(f"{product!r} has no updater; expected network or uos-network10")
     if version:
         typer.echo(version)
 
@@ -118,8 +119,8 @@ def verify_pins_cmd(repo_root: Optional[Path] = typer.Option(None, "--repo-root"
     # lane's pins as unchecked rather than as fine.
     failures = [
         network_updater.verify(root),
-        uos_updater.verify(root),
-        uos_updater.verify(root, pins.UOS_RC_PINS),
+        uos_updater.verify(root, pins.UOS_NETWORK10_PINS),
+        uos_updater.verify(root, pins.UOS_NETWORK11_PINS),
     ]
     raise typer.Exit(max(failures))
 

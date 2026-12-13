@@ -9,11 +9,16 @@ from unifi_containers import gitops
 from unifi_containers import release_plan as plan_script
 from unifi_containers import slide_tags as slide
 
-PINS = {"network": "10.4.57", "unifi-os": "5.1.21", "unifi-os-rc": "6.0.21"}
+PINS = {"network": "10.4.57", "uos-network10": "6.0.24", "uos-network11": "6.0.21"}
+APPS = {"network": None, "uos-network10": "10.6.109", "uos-network11": "11.0.104"}
 
 
 def pinned(product):
     return PINS[product]
+
+
+def pinned_app(product):
+    return APPS[product]
 
 
 # --- release-plan ---
@@ -21,12 +26,12 @@ def pinned(product):
 
 def emitted(tag, tags):
     out = io.StringIO()
-    plan_script.emit(plan_script.plan(tag, tags, pinned_lookup=pinned), out)
+    plan_script.emit(plan_script.plan(tag, tags, pinned_lookup=pinned, app_lookup=pinned_app), out)
     return dict(line.split("=", 1) for line in out.getvalue().strip().splitlines())
 
 
 def test_plan_describes_a_stable_release():
-    result = plan_script.plan("network/10.4.57-1", [], pinned_lookup=pinned)
+    result = plan_script.plan("network/10.4.57-1", [], pinned_lookup=pinned, app_lookup=pinned_app)
     assert result.release.version == "10.4.57-1"
     assert (result.pinned, result.newest_build, result.top) == ("10.4.57", True, True)
 
@@ -35,12 +40,12 @@ def test_plan_refuses_a_tag_that_disagrees_with_the_pin():
     # The guard that stops a mistyped tag publishing an image built from a
     # different upstream version than the tag claims.
     with pytest.raises(ValueError, match="pins 10.4.57"):
-        plan_script.plan("network/10.9.9-1", [], pinned_lookup=pinned)
+        plan_script.plan("network/10.9.9-1", [], pinned_lookup=pinned, app_lookup=pinned_app)
 
 
 def test_plan_refuses_a_legacy_tag_with_the_expected_format():
     with pytest.raises(ValueError, match="not a release tag"):
-        plan_script.plan("v10.4.57-1", [], pinned_lookup=pinned)
+        plan_script.plan("v10.4.57-1", [], pinned_lookup=pinned, app_lookup=pinned_app)
 
 
 def test_plan_emits_the_values_the_workflows_read():
@@ -94,26 +99,47 @@ def test_rerunning_an_older_builds_workflow_publishes_nothing():
     ]
 
 
-def test_the_rc_lane_publishes_its_own_variants_and_names():
-    assert emitted("unifi-os-rc/6.0.21-1", ["unifi-os/5.1.42-1"]) == {
+def test_the_network11_lane_publishes_its_own_variants_and_names():
+    assert emitted("uos-network11/6.0.21-1", ["uos-network10/6.0.24-1"]) == {
         "publish": "true",
         "image": "ghcr.io/oddparts/unifi-os-server",
         "variants": "base seeded upgrade migrated migrated_zbf",
-        "push_base": "6.0.21-rc",
-        "push_seeded": "6.0.21-rc-seeded",
-        "push_upgrade": "6.0.21-rc-upgrade",
-        "push_migrated": "6.0.21-rc-migrated",
-        "push_migrated_zbf": "6.0.21-rc-migrated-zbf",
-        "globals": "rc rc-seeded rc-upgrade rc-migrated rc-migrated-zbf",
+        "push_base": "11.0.104-uos6.0.21",
+        "push_seeded": "11.0.104-uos6.0.21-seeded",
+        "push_upgrade": "11.0.104-uos6.0.21-upgrade",
+        "push_migrated": "11.0.104-uos6.0.21-migrated",
+        "push_migrated_zbf": "11.0.104-uos6.0.21-migrated-zbf",
+        "globals": "network11 network11-seeded network11-upgrade network11-migrated "
+        "network11-migrated-zbf",
         "build": "6.0.21-1",
     }
 
 
-def test_an_rc_never_moves_the_ga_names():
-    # Same package, separate product: the GA lane's latest/sim/seeded are not
-    # among an RC's names however its version compares.
-    values = emitted("unifi-os-rc/6.0.21-1", [])
-    assert not {"latest", "sim", "seeded"} & set(values["globals"].split())
+def test_the_network10_lane_publishes_its_own_variants_and_names():
+    assert emitted("uos-network10/6.0.24-2", ["uos-network10/6.0.24-1"]) == {
+        "publish": "true",
+        "image": "ghcr.io/oddparts/unifi-os-server",
+        "variants": "base sim seeded",
+        "push_base": "10.6.109-uos6.0.24",
+        "push_sim": "10.6.109-uos6.0.24-sim",
+        "push_seeded": "10.6.109-uos6.0.24-seeded",
+        "globals": "network10 network10-sim network10-seeded",
+        "build": "6.0.24-2",
+    }
+
+
+def test_one_uos_lane_never_moves_the_others_names():
+    # Same package, separate products: a lower UniFi OS version on one lane
+    # still tops that lane, and moves only its own names.
+    values = emitted("uos-network11/6.0.21-1", ["uos-network10/6.0.24-1"])
+    assert not {"latest", "sim", "seeded", "network10"} & set(values["globals"].split())
+
+
+def test_the_plan_refuses_a_uos_pin_with_no_network_version():
+    with pytest.raises(ValueError, match="pinned Network version"):
+        plan_script.plan(
+            "uos-network11/6.0.21-1", [], pinned_lookup=pinned, app_lookup=lambda product: None
+        )
 
 
 # --- cut-release ---
@@ -194,18 +220,31 @@ class Recorder:
     [
         (["latest", "sim", "seeded"], ("base", "sim", "seeded")),
         (["10.4.57", "10.4.57-sim", "10.4.57-seeded"], ("base", "sim", "seeded")),
-        (["rc", "rc-seeded", "rc-upgrade"], ("base", "seeded", "upgrade")),
-        (["rc-migrated", "rc-migrated-zbf"], ("migrated", "migrated_zbf")),
-        (["6.0.21-rc-migrated", "6.0.21-rc-migrated-zbf"], ("migrated", "migrated_zbf")),
-        (["6.0.21-rc", "6.0.21-rc-seeded", "6.0.21-rc-upgrade"], ("base", "seeded", "upgrade")),
+        (["network10", "network10-sim", "network10-seeded"], ("base", "sim", "seeded")),
+        (
+            ["10.6.109-uos6.0.24", "10.6.109-uos6.0.24-sim", "10.6.109-uos6.0.24-seeded"],
+            ("base", "sim", "seeded"),
+        ),
+        (["network11", "network11-seeded", "network11-upgrade"], ("base", "seeded", "upgrade")),
+        (["network11-migrated", "network11-migrated-zbf"], ("migrated", "migrated_zbf")),
+        (
+            ["11.0.104-uos6.0.21-migrated", "11.1.61-uos6.0.24-migrated-zbf"],
+            ("migrated", "migrated_zbf"),
+        ),
+        (
+            ["11.0.104-uos6.0.21", "11.0.104-uos6.0.21-seeded", "11.0.104-uos6.0.21-upgrade"],
+            ("base", "seeded", "upgrade"),
+        ),
     ],
     ids=[
         "global",
         "version-level",
-        "rc-global",
-        "rc-version-level",
-        "rc-migrated",
-        "rc-migrated-v",
+        "network10-global",
+        "network10-version-level",
+        "network11-global",
+        "network11-migrated",
+        "network11-migrated-v",
+        "network11-version-level",
     ],
 )
 def test_each_sliding_name_tracks_its_own_variant(names):
@@ -215,6 +254,21 @@ def test_each_sliding_name_tracks_its_own_variant(names):
     moved = slide.slide("img", names, dict(zip(variants, digests)), create=rec.create, out=rec.out)
     assert moved == names
     assert rec.calls == [("img", name, d) for name, d in zip(names, digests)]
+
+
+@pytest.mark.parametrize(
+    "name,variant",
+    [
+        ("11.1.61-uos6.0.24-migrated-zbf", "migrated_zbf"),
+        ("network11-migrated-zbf", "migrated_zbf"),
+        ("11.1.61-uos6.0.24-migrated", "migrated"),
+        ("10.6.109-uos6.0.24", "base"),
+        ("10.6.109", "base"),
+    ],
+)
+def test_variant_for_reads_the_longest_suffix(name, variant):
+    # -migrated-zbf must not be read as -migrated.
+    assert slide.variant_for(name) == variant
 
 
 def test_a_requested_name_with_no_digest_fails_the_run():
@@ -245,8 +299,12 @@ def test_a_missing_digest_is_a_non_zero_exit_not_a_partial_success():
         "10.4.57-2-sim",
         "10.4-sim",
         "sim-10.4.57",
-        "6.0.21-rc-sim",  # the RC lane has no sim variant
-        "6.0.21-seeded-rc",
+        "6.0.21-rc",  # the retired stage suffix
+        "rc-seeded",
+        "11.0.104-uos6.0-seeded",  # a UniFi OS version needs three components
+        "11.0.104-uos-seeded",
+        "uos6.0.21-seeded",  # the Network version leads
+        "network12",
     ],
 )
 def test_an_unknown_sliding_tag_is_an_error(name):
@@ -256,25 +314,30 @@ def test_an_unknown_sliding_tag_is_an_error(name):
 
 def test_the_plan_refuses_a_retired_rc_tag():
     # The old RC lane marked candidates inside the version. Its tags are left in
-    # history and must be refused rather than read as build 1; candidates are a
-    # product of their own now (unifi-os-rc/...).
+    # history and must be refused rather than read as build 1.
     with pytest.raises(ValueError, match="not a release tag"):
-        plan_script.plan("network/10.5.67-rc-1", [], pinned_lookup=pinned)
+        plan_script.plan("network/10.5.67-rc-1", [], pinned_lookup=pinned, app_lookup=pinned_app)
+
+
+@pytest.mark.parametrize("tag", ["unifi-os/6.0.24-1", "unifi-os-rc/6.0.21-9"])
+def test_the_plan_refuses_the_old_uos_lane_tags(tag):
+    with pytest.raises(ValueError, match="not a release tag"):
+        plan_script.plan(tag, [], pinned_lookup=pinned, app_lookup=pinned_app)
 
 
 def test_changed_pins_cut_the_next_build_without_a_rebuild_flag():
     # The bundled app moved under an unchanged UOS version: the pins differ
     # from what the newest release tag was cut from, so the next build is due.
     rel, reason = cut.decide(
-        "unifi-os", "5.1.37", ["unifi-os/5.1.37-3"], pins_changed_since=lambda tag: True
+        "uos-network10", "6.0.24", ["uos-network10/6.0.24-3"], pins_changed_since=lambda tag: True
     )
-    assert rel.git_tag == "unifi-os/5.1.37-4"
-    assert "changed since unifi-os/5.1.37-3" in reason
+    assert rel.git_tag == "uos-network10/6.0.24-4"
+    assert "changed since uos-network10/6.0.24-3" in reason
 
 
 def test_unchanged_pins_still_require_a_deliberate_rebuild():
     rel, reason = cut.decide(
-        "unifi-os", "5.1.37", ["unifi-os/5.1.37-3"], pins_changed_since=lambda tag: False
+        "uos-network10", "6.0.24", ["uos-network10/6.0.24-3"], pins_changed_since=lambda tag: False
     )
     assert rel is None
     assert "--rebuild" in reason
@@ -283,22 +346,21 @@ def test_unchanged_pins_still_require_a_deliberate_rebuild():
 def test_pin_file_is_the_env_file_for_uos_and_nothing_for_network():
     from unifi_containers import pins
 
-    assert pins.pin_file("unifi-os") == "unifi-os/pins.env"
+    assert pins.pin_file("uos-network10") == "unifi-os/pins-network10.env"
     assert pins.pin_file("network") is None
 
 
-def test_ci_never_cuts_a_release_candidate_on_its_own():
-    # tag.yml runs `cut-release --all` on every push to main. A merged RC pin
-    # must wait for someone to cut it by name.
+def test_ci_never_cuts_the_network11_lane_on_its_own():
+    # tag.yml runs `cut-release --all` on every push to main. A merged
+    # network11 pin must wait for someone to cut it by name.
     from unifi_containers import cli
 
-    assert "unifi-os-rc" in cli.PRODUCTS
-    assert "unifi-os-rc" not in cli.AUTO_PRODUCTS
-    assert {"network", "unifi-os"} <= set(cli.AUTO_PRODUCTS)
+    assert "uos-network11" in cli.PRODUCTS
+    assert cli.AUTO_PRODUCTS == ["network", "uos-network10"]
 
 
-def test_the_rc_lane_pins_its_own_file():
+def test_the_network11_lane_pins_its_own_file():
     from unifi_containers import pins
 
-    assert pins.pin_file("unifi-os-rc") == "unifi-os/pins-rc.env"
-    assert pins.pinned_version("unifi-os-rc") == "6.0.21"
+    assert pins.pin_file("uos-network11") == "unifi-os/pins-network11.env"
+    assert pins.pinned_version("uos-network11") == "6.0.21"

@@ -11,7 +11,8 @@ from unifi_containers import release
 
 STABLE = "network/10.4.57-1"
 RETIRED_RC = "network/10.5.66-rc-1"
-UOS = "unifi-os/5.1.21-3"
+UOS = "uos-network10/6.0.24-3"
+UOS11 = "uos-network11/6.0.21-1"
 
 
 def test_a_tag_reads_left_to_right():
@@ -30,7 +31,7 @@ def test_a_retired_rc_tag_is_not_a_release():
 
 
 def test_the_git_tag_round_trips():
-    for tag in (STABLE, UOS):
+    for tag in (STABLE, UOS, UOS11):
         assert release.parse(tag).git_tag == tag
 
 
@@ -45,6 +46,8 @@ def test_the_git_tag_round_trips():
         "network/10.4-1",  # not three components
         "other/10.4.57-1",  # unknown product
         "network/10.4.57-1-extra",
+        "unifi-os/6.0.24-1",  # the UniFi OS lanes' names before the rename
+        "unifi-os-rc/6.0.21-9",
         "",
     ],
 )
@@ -54,10 +57,18 @@ def test_anything_else_is_not_a_release(tag):
 
 def test_products_do_not_bleed_into_each_other():
     # The old bare `v` prefix was a prefix of nothing in particular, so every
-    # parser needed a digit guard to keep unifi-os tags out of the network set.
-    tags = [STABLE, UOS]
+    # parser needed a digit guard to keep UniFi OS tags out of the network set.
+    tags = [STABLE, UOS, UOS11]
     assert [r.git_tag for r in release.releases_for(tags, "network")] == [STABLE]
-    assert [r.git_tag for r in release.releases_for(tags, "unifi-os")] == [UOS]
+    assert [r.git_tag for r in release.releases_for(tags, "uos-network10")] == [UOS]
+    assert [r.git_tag for r in release.releases_for(tags, "uos-network11")] == [UOS11]
+
+
+def test_the_old_uos_tags_do_not_count_toward_a_build_number():
+    # They stay in the repository, but nothing builds from them any more.
+    tags = ["unifi-os/6.0.24-1", "unifi-os/6.0.24-2", "unifi-os-rc/6.0.21-9"]
+    assert release.next_release(tags, "uos-network10", "6.0.24").revision == 1
+    assert release.next_release(tags, "uos-network11", "6.0.21").revision == 1
 
 
 def test_archived_tags_are_ignored_without_being_filtered():
@@ -155,7 +166,7 @@ def test_builds_of_another_version_do_not_supersede_this_one():
 
 
 def test_another_products_builds_are_invisible():
-    assert release.is_highest_build(["unifi-os/10.4.57-9"], release.parse(STABLE)) is True
+    assert release.is_highest_build(["uos-network10/10.4.57-9"], release.parse(STABLE)) is True
 
 
 # --- published tags ---
@@ -206,3 +217,59 @@ def test_an_older_build_publishes_nothing_at_all():
 def test_one_products_release_does_not_move_the_others_pointers():
     rel = release.parse(UOS)
     assert release.is_highest_stable(["network/99.9.9-1"], rel) is True
+
+
+def test_a_uos_lane_tag_leads_with_the_network_it_runs():
+    # The UniFi OS version alone does not say which Network the image runs,
+    # and both lanes can pin the same one.
+    assert release.version_tags(release.parse(UOS), "10.6.109") == {
+        "base": "10.6.109-uos6.0.24",
+        "sim": "10.6.109-uos6.0.24-sim",
+        "seeded": "10.6.109-uos6.0.24-seeded",
+    }
+    assert release.version_tags(release.parse(UOS11), "11.0.104") == {
+        "base": "11.0.104-uos6.0.21",
+        "seeded": "11.0.104-uos6.0.21-seeded",
+        "upgrade": "11.0.104-uos6.0.21-upgrade",
+        "migrated": "11.0.104-uos6.0.21-migrated",
+        "migrated_zbf": "11.0.104-uos6.0.21-migrated-zbf",
+    }
+
+
+def test_a_uos_lane_tag_cannot_be_named_without_its_network():
+    with pytest.raises(ValueError, match="pinned Network version"):
+        release.version_tags(release.parse(UOS))
+
+
+def test_the_standalone_image_keeps_its_bare_version():
+    assert release.version_tags(release.parse(STABLE), "11.0.104")["base"] == "10.4.57"
+
+
+@pytest.mark.parametrize(
+    "tag,names",
+    [
+        (STABLE, ["latest", "sim", "seeded"]),
+        (UOS, ["network10", "network10-sim", "network10-seeded"]),
+        (
+            UOS11,
+            [
+                "network11",
+                "network11-seeded",
+                "network11-upgrade",
+                "network11-migrated",
+                "network11-migrated-zbf",
+            ],
+        ),
+    ],
+)
+def test_each_product_slides_its_own_global_names(tag, names):
+    rel = release.parse(tag)
+    assert release.global_tags(rel, True) == names
+    assert release.global_tags(rel, False) == []
+
+
+def test_the_uos_lanes_never_slide_latest():
+    # They share a package with each other, and `latest` there would not say
+    # which Network it runs.
+    for tag in (UOS, UOS11):
+        assert "latest" not in release.global_tags(release.parse(tag), True)

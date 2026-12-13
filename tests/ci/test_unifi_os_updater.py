@@ -6,6 +6,7 @@ import tarfile
 import zipfile
 
 import pytest
+from conftest import REPO_ROOT
 
 from unifi_containers import pins as pinfile
 from unifi_containers.updaters import uos as updater
@@ -72,7 +73,8 @@ README = """# unifi-containers
 | Image | Version | Release notes |
 |---|---|---|
 | `ghcr.io/oddparts/unifi-network` | 10.4.57 | [Release notes](https://x) |
-| `ghcr.io/oddparts/unifi-os-server` | 5.1.21 | [Release notes](https://old) |
+| `ghcr.io/oddparts/unifi-os-server:network10` | 5.1.21 | [Release notes](https://old) |
+| `ghcr.io/oddparts/unifi-os-server:network11` | 6.0.21 | [Release notes](https://old) |
 """
 
 
@@ -108,8 +110,21 @@ def test_version_mismatch_raises():
 
 def test_rewrite_readme_row_targets_os_row_only():
     new = updater.rewrite_readme(README, "5.2.0", "https://new")
-    assert "| `ghcr.io/oddparts/unifi-os-server` | 5.2.0 | [Release notes](https://new) |" in new
+    assert (
+        "| `ghcr.io/oddparts/unifi-os-server:network10` | 5.2.0 | [Release notes](https://new) |"
+        in new
+    )
     assert "| `ghcr.io/oddparts/unifi-network` | 10.4.57 | [Release notes](https://x) |" in new
+    # The network11 lane is pinned by hand, and so is its row.
+    assert (
+        "| `ghcr.io/oddparts/unifi-os-server:network11` | 6.0.21 | [Release notes](https://old) |"
+        in new
+    )
+
+
+def test_the_real_readme_has_the_row_the_updater_rewrites():
+    readme = (REPO_ROOT / "README.md").read_text()
+    assert len(updater.README_ROW_RE.findall(readme)) == 1
 
 
 def test_parse_release_names_what_it_did_find():
@@ -155,7 +170,7 @@ APP_PAYLOAD = json.dumps(
 
 
 def test_parse_app_release_reads_the_uos_deb13_pair():
-    release = updater.parse_app_release(APP_PAYLOAD, updater.RC_APP_PLATFORMS)
+    release = updater.parse_app_release(APP_PAYLOAD, updater.NETWORK11_PLATFORMS)
     assert release.version == "11.1.61-38169-1"
     assert release.url == "https://x/amd.deb"
     assert release.created == "2026-12-02T10:00:00Z"
@@ -170,7 +185,7 @@ def test_parse_app_release_requires_both_platforms():
         }
     ).encode()
     with pytest.raises(RuntimeError, match="uos-deb13-arm64"):
-        updater.parse_app_release(one_sided, updater.RC_APP_PLATFORMS)
+        updater.parse_app_release(one_sided, updater.NETWORK11_PLATFORMS)
 
 
 def test_parse_app_release_rejects_a_platform_disagreement():
@@ -185,7 +200,7 @@ def test_parse_app_release_rejects_a_platform_disagreement():
         }
     ).encode()
     with pytest.raises(RuntimeError, match="disagree"):
-        updater.parse_app_release(torn, updater.RC_APP_PLATFORMS)
+        updater.parse_app_release(torn, updater.NETWORK11_PLATFORMS)
 
 
 def test_app_version_moved():
@@ -198,7 +213,7 @@ def test_app_version_moved():
     assert not updater.app_version_moved("10.6.101-35991-1", "10.5.67-35187-1")
 
 
-# --- the GA lane: the app pin is whatever the installer bundles --------
+# --- the network10 lane: the app pin is whatever the installer bundles -
 
 STATUS = """Package: uos
 Status: install ok installed
@@ -254,9 +269,9 @@ def test_the_two_installers_must_bundle_the_same_network():
         updater.bundled_app_pair("amd", "arm", opener=files.__getitem__)
 
 
-def ga_repo(tmp_path, pins=PINS + "UOS_APP_VERSION=10.6.101-35991-1\n"):
+def network10_repo(tmp_path, pins=PINS + "UOS_APP_VERSION=10.6.101-35991-1\n"):
     (tmp_path / "unifi-os").mkdir()
-    (tmp_path / "unifi-os" / "pins.env").write_text(pins)
+    (tmp_path / "unifi-os" / "pins-network10.env").write_text(pins)
     (tmp_path / "README.md").write_text(README)
     return tmp_path
 
@@ -272,7 +287,7 @@ def fake_fetch(responses):
 
 
 def test_a_new_uos_release_moves_the_app_pin_to_what_it_bundles(tmp_path, monkeypatch):
-    repo = ga_repo(tmp_path)
+    repo = network10_repo(tmp_path)
     answers = iter([AMD64, ARM64])
     monkeypatch.setattr(updater, "fetch", lambda url: next(answers))
     opened = []
@@ -282,7 +297,7 @@ def test_a_new_uos_release_moves_the_app_pin_to_what_it_bundles(tmp_path, monkey
         return installer()
 
     assert updater.bump(write=True, repo_root=repo, opener=opener) == "5.2.0"
-    pins = pinfile.env_values((repo / "unifi-os" / "pins.env").read_text())
+    pins = pinfile.env_values((repo / "unifi-os" / "pins-network10.env").read_text())
     assert pins["UOS_VERSION"] == "5.2.0"
     assert pins["UOS_APP_VERSION"] == "10.6.109-36013-1"
     assert opened == [
@@ -291,11 +306,11 @@ def test_a_new_uos_release_moves_the_app_pin_to_what_it_bundles(tmp_path, monkey
     ]
 
 
-def test_the_ga_lane_does_not_track_a_network_channel(tmp_path, monkeypatch):
+def test_the_network10_lane_does_not_track_a_network_channel(tmp_path, monkeypatch):
     # Same UOS release: nothing moves, whatever Network has published, and
     # neither the Network channel nor the installers are read.
     current = PINS.replace("5.1.21", "5.2.0") + "UOS_APP_VERSION=10.6.101-35991-1\n"
-    repo = ga_repo(tmp_path, current)
+    repo = network10_repo(tmp_path, current)
     answers = iter([AMD64, ARM64])
     monkeypatch.setattr(updater, "fetch", lambda url: next(answers))
 
@@ -303,46 +318,50 @@ def test_the_ga_lane_does_not_track_a_network_channel(tmp_path, monkeypatch):
         raise AssertionError("read an installer for an unchanged UOS release")
 
     assert updater.bump(write=True, repo_root=repo, opener=opener) is None
-    assert (repo / "unifi-os" / "pins.env").read_text() == current
+    assert (repo / "unifi-os" / "pins-network10.env").read_text() == current
 
 
-# --- the RC lane's Network tracker -------------------------------------
+# --- the network11 lane's Network tracker ------------------------------
 
-RC_PINS = """UOS_VERSION=6.0.21
+NETWORK11_PINS = """UOS_VERSION=6.0.21
 UOS_APP_VERSION=11.0.104-37279-1
 UOS_APP_TRIAGED={triaged}
 UOS_UPGRADE_FROM_APP_VERSION=10.6.109-36013-1
 """
 
 
-def rc_repo(tmp_path, triaged):
+def network11_repo(tmp_path, triaged):
     (tmp_path / "unifi-os").mkdir()
-    (tmp_path / "unifi-os" / "pins-rc.env").write_text(RC_PINS.format(triaged=triaged))
+    (tmp_path / "unifi-os" / "pins-network11.env").write_text(
+        NETWORK11_PINS.format(triaged=triaged)
+    )
     return tmp_path
 
 
 def test_a_triaged_release_is_not_proposed_again(tmp_path, monkeypatch):
     # 11.1.61 is the planned move: the tracker must not open a competing PR.
-    repo = rc_repo(tmp_path, "11.1.61-38169-1")
+    repo = network11_repo(tmp_path, "11.1.61-38169-1")
     monkeypatch.setattr(updater, "fetch", lambda url: APP_PAYLOAD)
-    assert updater.bump_rc_app(write=True, repo_root=repo) is None
-    assert "UOS_APP_VERSION=11.0.104-37279-1" in (repo / "unifi-os" / "pins-rc.env").read_text()
+    assert updater.bump_network11_app(write=True, repo_root=repo) is None
+    assert (
+        "UOS_APP_VERSION=11.0.104-37279-1" in (repo / "unifi-os" / "pins-network11.env").read_text()
+    )
 
 
 def test_a_newer_release_moves_the_pin_and_the_triaged_mark(tmp_path, monkeypatch):
-    repo = rc_repo(tmp_path, "11.0.104-37279-1")
+    repo = network11_repo(tmp_path, "11.0.104-37279-1")
     monkeypatch.setattr(updater, "fetch", lambda url: APP_PAYLOAD)
-    assert updater.bump_rc_app(write=True, repo_root=repo) == "11.1.61-38169-1"
-    pins = pinfile.env_values((repo / "unifi-os" / "pins-rc.env").read_text())
+    assert updater.bump_network11_app(write=True, repo_root=repo) == "11.1.61-38169-1"
+    pins = pinfile.env_values((repo / "unifi-os" / "pins-network11.env").read_text())
     assert pins["UOS_APP_VERSION"] == "11.1.61-38169-1"
     assert pins["UOS_APP_TRIAGED"] == "11.1.61-38169-1"
     # the base it runs on is a separate, deliberate decision
     assert pins["UOS_VERSION"] == "6.0.21"
 
 
-def test_the_real_rc_pins_do_not_propose_11_1_61():
+def test_the_real_network11_pins_do_not_propose_11_1_61():
     # What tonight's run would do against today's channel.
-    pins = pinfile.env_values(open(updater.RC_PINS).read())
+    pins = pinfile.env_values(open(updater.NETWORK11_PINS).read())
     assert not updater.app_version_moved(pins["UOS_APP_TRIAGED"], "11.1.61-38169-1")
 
 
@@ -383,7 +402,7 @@ def test_deb_control_reads_the_control_file_from_the_head():
 
 def test_the_pr_body_carries_the_date_and_the_dependencies(monkeypatch):
     monkeypatch.setattr(updater, "fetch", lambda url: APP_PAYLOAD)
-    body = updater.rc_app_pr_body("11.1.61-38169-1", opener=lambda url: deb())
+    body = updater.network11_pr_body("11.1.61-38169-1", opener=lambda url: deb())
     assert "published 2026-12-02T10:00:00Z" in body
     assert "- unifi-matter-controller (= 1.0.3)" in body
     assert "does not merge or tag on its own" in body
@@ -395,5 +414,5 @@ def test_an_unreadable_package_still_yields_a_body(monkeypatch):
     def opener(url):
         raise OSError("connection reset")
 
-    body = updater.rc_app_pr_body("11.1.61-38169-1", opener=opener)
+    body = updater.network11_pr_body("11.1.61-38169-1", opener=opener)
     assert "could not be read: connection reset" in body

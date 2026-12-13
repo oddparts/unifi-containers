@@ -14,8 +14,8 @@ GLOBAL_TRACKS = {
     name: variant for table in release.GLOBALS.values() for name, variant in table.items()
 }
 
-#: Version-tag suffix -> variant, longest first so `-rc-seeded` is not read as
-#: `-seeded`.
+#: Version-tag suffix -> variant, longest first so `-migrated-zbf` is not read
+#: as `-migrated`.
 SUFFIXES = sorted(
     {
         suffix: variant for table in release.VARIANTS.values() for variant, suffix in table.items()
@@ -23,9 +23,10 @@ SUFFIXES = sorted(
     key=lambda item: -len(item[0]),
 )
 
-#: `10.4.57`, `10.4.57-sim`, `6.0.21-rc-upgrade`. Build numbers are a git
+#: `10.4.57`, `10.4.57-sim`, `11.0.104-uos6.0.21-upgrade`: the Network version,
+#: then the UniFi OS version on the images that run one. Build numbers are a git
 #: concept and never reach a registry, so a `-2` here is a mistake.
-VERSION_TAG_RE = re.compile(r"^\d+\.\d+\.\d+(?P<suffix>(?:-[a-z]+)*)$")
+VERSION_TAG_RE = re.compile(r"^\d+\.\d+\.\d+(?:-uos\d+\.\d+\.\d+)?(?P<suffix>(?:-[a-z]+)*)$")
 
 VARIANT_NAMES = sorted({variant for table in release.VARIANTS.values() for variant in table})
 
@@ -60,9 +61,9 @@ def imagetools_create(image, tag, digest):
 def slide(image, names, digests, create=imagetools_create, out=print):
     """Move every named sliding tag. A requested name with no digest is a failure.
 
-    release_plan only asks for a variant it also built — an RC asks for `base`
-    alone — so a missing digest means a workflow output went astray. Skipping it
-    would leave that name on the previous image while the run reported success.
+    release_plan only asks for a variant it also built, so a missing digest
+    means a workflow output went astray. Skipping it would leave that name on
+    the previous image while the run reported success.
     """
     moved = []
     for name in names:

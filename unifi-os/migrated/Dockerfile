@@ -23,9 +23,9 @@
 # run, the way the network lane's seeded image works.
 #
 # Build against the seeded image whose app is the upgrade's target:
-#   docker build --build-arg BASE_IMAGE=ghcr.io/oddparts/unifi-os-server:6.0.21-rc-seeded \
+#   docker build --build-arg BASE_IMAGE=ghcr.io/oddparts/unifi-os-server:11.0.104-uos6.0.21-seeded \
 #     --build-arg FIXTURE=default unifi-os/migrated/
-ARG BASE_IMAGE=ghcr.io/oddparts/unifi-os-server:rc-seeded
+ARG BASE_IMAGE=ghcr.io/oddparts/unifi-os-server:network11-seeded
 FROM ${BASE_IMAGE}
 
 # default (the legacy firewall, converted by the upgrade) or zbf (zone-based

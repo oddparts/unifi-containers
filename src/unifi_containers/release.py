@@ -1,15 +1,15 @@
 """The release model: one regex, one place, one answer.
 
-A git tag names a release completely — `network/10.4.57-1`, `unifi-os/5.1.21-3`.
-Product prefixes are exact and a revision is always present.
+A git tag names a release completely — `network/10.4.57-1`,
+`uos-network10/6.0.24-3`. Product prefixes are exact and a revision is always
+present.
 
-`network` and `unifi-os` release GA upstream versions only: the firmware API
-they pin from lists GA builds alone. `unifi-os-rc` is a separate product for
-one purpose — UniFi OS Server 6 exists only as a release candidate, and Network
-11 runs on nothing older. Its versions are pinned by hand from the community
-releases API, which states each release's stage, so `-rc` is a fact about the
-version rather than a label. Being its own product, it can never move another
-product's names: an RC never becomes `latest`.
+`network` is the standalone Network application. The two UniFi OS products are
+named for the Network family they test, because that is what a consumer picks
+between: `uos-network10` ships UniFi OS with the Network its installer bundles,
+and `uos-network11` ships UniFi OS 6 with a Network 11 chosen by hand. Both
+publish into one package, so each version tag carries both versions, and each
+product slides its own names: neither can move the other's.
 """
 
 import re
@@ -19,52 +19,56 @@ from packaging.version import Version
 
 IMAGES = {
     "network": "ghcr.io/oddparts/unifi-network",
-    "unifi-os": "ghcr.io/oddparts/unifi-os-server",
-    "unifi-os-rc": "ghcr.io/oddparts/unifi-os-server",
+    "uos-network10": "ghcr.io/oddparts/unifi-os-server",
+    "uos-network11": "ghcr.io/oddparts/unifi-os-server",
 }
 
-_GA_VARIANTS = {"base": "", "sim": "-sim", "seeded": "-seeded"}
+_STANDARD_VARIANTS = {"base": "", "sim": "-sim", "seeded": "-seeded"}
 
-#: Every variant a product publishes, and the suffix its version tag carries
-#: after the upstream version. Network 11 has no simulation mode, so the RC lane
-#: has no -sim. Its upgrade variant ships Network 10.x with 11.x staged, for the
-#: database migration only an upgrade performs; the migrated variants ship a
-#: fixture site that has already been through it, with the legacy firewall or
-#: zone-based beforehand. Variant names are shell-safe: workflows build
-#: variables from them.
+#: Every variant a product publishes, and the suffix its version tag carries.
+#: Network 11 has no simulation mode, so its lane has no -sim. Its upgrade
+#: variant ships Network 10.x with 11.x staged, for the database migration only
+#: an upgrade performs; the migrated variants ship a fixture site that has
+#: already been through it, with the legacy firewall or zone-based beforehand.
+#: Variant names are shell-safe: workflows build variables from them.
 VARIANTS = {
-    "network": _GA_VARIANTS,
-    "unifi-os": _GA_VARIANTS,
-    "unifi-os-rc": {
-        "base": "-rc",
-        "seeded": "-rc-seeded",
-        "upgrade": "-rc-upgrade",
-        "migrated": "-rc-migrated",
-        "migrated_zbf": "-rc-migrated-zbf",
+    "network": _STANDARD_VARIANTS,
+    "uos-network10": _STANDARD_VARIANTS,
+    "uos-network11": {
+        "base": "",
+        "seeded": "-seeded",
+        "upgrade": "-upgrade",
+        "migrated": "-migrated",
+        "migrated_zbf": "-migrated-zbf",
     },
 }
 
-_GA_GLOBALS = {"latest": "base", "sim": "sim", "seeded": "seeded"}
-
 #: The unqualified floating names a product's highest release carries, and the
-#: variant each one tracks.
+#: variant each one tracks. The UniFi OS lanes share a package, so their names
+#: say which Network they carry; `latest` belongs to the standalone image.
 GLOBALS = {
-    "network": _GA_GLOBALS,
-    "unifi-os": _GA_GLOBALS,
-    "unifi-os-rc": {
-        "rc": "base",
-        "rc-seeded": "seeded",
-        "rc-upgrade": "upgrade",
-        "rc-migrated": "migrated",
-        "rc-migrated-zbf": "migrated_zbf",
+    "network": {"latest": "base", "sim": "sim", "seeded": "seeded"},
+    "uos-network10": {
+        "network10": "base",
+        "network10-sim": "sim",
+        "network10-seeded": "seeded",
+    },
+    "uos-network11": {
+        "network11": "base",
+        "network11-seeded": "seeded",
+        "network11-upgrade": "upgrade",
+        "network11-migrated": "migrated",
+        "network11-migrated-zbf": "migrated_zbf",
     },
 }
 
 #: Anchored and exhaustive. A tag that does not match is not a release, and
-#: callers are expected to say so rather than guess. Retired `-rc` tags no longer
-#: match, which is what keeps them out of every build-number decision.
+#: callers are expected to say so rather than guess. Retired `-rc` tags and the
+#: old `unifi-os/` and `unifi-os-rc/` tags no longer match, which is what keeps
+#: them out of every build-number decision.
 TAG_RE = re.compile(
-    r"^(?P<product>network|unifi-os|unifi-os-rc)/(?P<upstream>\d+\.\d+\.\d+)-(?P<revision>\d+)$"
+    r"^(?P<product>network|uos-network10|uos-network11)/"
+    r"(?P<upstream>\d+\.\d+\.\d+)-(?P<revision>\d+)$"
 )
 
 
@@ -144,15 +148,27 @@ def is_highest_build(tags, release):
     return all(r.revision <= release.revision for r in same)
 
 
-def version_tags(release):
+def version_prefix(release, network=None):
+    """What every version tag of `release` starts with.
+
+    The standalone image's version is the Network version. A UniFi OS tag's
+    is the UniFi OS version, which alone does not say which Network the image
+    runs, so `network` (the pinned app's X.Y.Z) leads.
+    """
+    if release.product == "network":
+        return release.upstream
+    if not network:
+        raise ValueError(f"{release.git_tag} needs the pinned Network version to name its images")
+    return f"{network}-uos{release.upstream}"
+
+
+def version_tags(release, network=None):
     """The version-level names this release's variants are pushed to, one per variant.
 
     Build numbers are a git concept and never appear here.
     """
-    return {
-        variant: f"{release.upstream}{suffix}"
-        for variant, suffix in VARIANTS[release.product].items()
-    }
+    prefix = version_prefix(release, network)
+    return {variant: f"{prefix}{suffix}" for variant, suffix in VARIANTS[release.product].items()}
 
 
 def global_tags(release, is_top):
@@ -160,11 +176,11 @@ def global_tags(release, is_top):
     return list(GLOBALS[release.product]) if is_top else []
 
 
-def sliding_tags(release, is_newest_build, is_top):
+def sliding_tags(release, is_newest_build, is_top, network=None):
     """Every GHCR name that ends up pointing at this release. For reporting.
 
     Empty for anything but the newest build: see `is_highest_build`.
     """
     if not is_newest_build:
         return []
-    return list(version_tags(release).values()) + global_tags(release, is_top)
+    return list(version_tags(release, network).values()) + global_tags(release, is_top)

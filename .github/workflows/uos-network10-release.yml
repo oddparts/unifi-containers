@@ -1,8 +1,13 @@
-name: unifi-os release
+name: uos-network10 release
+
+# UniFi OS Server with the Network its installer bundles:
+# uos-network10/<version>-<build> tags, cut by CI from
+# unifi-os/pins-network10.env. Publishes <network>-uos<version>[-sim|-seeded]
+# and slides network10, network10-sim and network10-seeded.
 
 on:
   push:
-    tags: ["unifi-os/*"]
+    tags: ["uos-network10/*"]
 
 # GHCR pushes use the workflow token: GHCR does not honor GitHub App
 # installation tokens for user-owned packages ("installation not allowed
@@ -85,7 +90,7 @@ jobs:
       - name: Build base, sim, and seeded images
         if: steps.ver.outputs.publish == 'true'
         run: |
-          . ./unifi-os/pins.env
+          . ./unifi-os/pins-network10.env
           docker build -f unifi-os/Dockerfile \
             --build-arg UOS_VERSION="${{ steps.ver.outputs.build }}" \
             --build-arg UOS_APP_VERSION="$UOS_APP_VERSION" \

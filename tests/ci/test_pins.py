@@ -33,10 +33,25 @@ def test_reads_the_real_network_pin():
     assert f"/unifi/{version}/" in (REPO_ROOT / pins.NETWORK_DOCKERFILE).read_text()
 
 
-def test_reads_the_real_uos_pin():
-    version = pins.pinned_version("unifi-os", REPO_ROOT)
+@pytest.mark.parametrize("product", ["uos-network10", "uos-network11"])
+def test_reads_the_real_uos_pins(product):
+    version = pins.pinned_version(product, REPO_ROOT)
     assert version and VERSION.match(version)
-    assert f"{pins.UOS_KEY}={version}" in (REPO_ROOT / pins.UOS_PINS).read_text()
+    assert f"{pins.UOS_KEY}={version}" in (REPO_ROOT / pins.pin_file(product)).read_text()
+
+
+@pytest.mark.parametrize("product", ["uos-network10", "uos-network11"])
+def test_reads_the_real_uos_app_pins_as_their_upstream_version(product):
+    # Image tags carry X.Y.Z; the pin is the full dpkg version.
+    version = pins.pinned_app_version(product, REPO_ROOT)
+    assert version and VERSION.match(version)
+    assert f"{pins.UOS_APP_KEY}={version}-" in (REPO_ROOT / pins.pin_file(product)).read_text()
+
+
+def test_the_network_product_has_no_separate_app_pin():
+    assert pins.pinned_app_version("network", REPO_ROOT) is None
+    with pytest.raises(ValueError, match="unknown product"):
+        pins.pinned_app_version("unifi-os", REPO_ROOT)
 
 
 def test_an_unknown_product_raises_rather_than_returning_none():
@@ -73,5 +88,6 @@ def test_an_empty_uos_pin_reads_as_absent(tmp_path):
     # An empty pin must not compare equal to an empty version string and
     # silently satisfy the guard.
     (tmp_path / "unifi-os").mkdir()
-    (tmp_path / pins.UOS_PINS).write_text("UOS_VERSION=\n")
-    assert pins.pinned_version("unifi-os", tmp_path) is None
+    (tmp_path / pins.UOS_NETWORK10_PINS).write_text("UOS_VERSION=\nUOS_APP_VERSION=\n")
+    assert pins.pinned_version("uos-network10", tmp_path) is None
+    assert pins.pinned_app_version("uos-network10", tmp_path) is None

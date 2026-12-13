@@ -1,14 +1,15 @@
 """Discover UniFi OS Server and Network releases and update the pins.
 
-The GA lane: queries the Ubiquiti firmware API for both installer platforms,
-requires their versions to match, and rewrites unifi-os/pins.env plus the
-README row. The API supplies sha256 checksums. The Network app pin follows
-whatever the new installer bundles, read out of the installer over HTTP ranges
-rather than downloaded.
+The network10 lane: queries the Ubiquiti firmware API for both installer
+platforms, requires their versions to match, and rewrites
+unifi-os/pins-network10.env plus the README row. The API supplies sha256
+checksums. The Network app pin follows whatever the new installer bundles,
+read out of the installer over HTTP ranges rather than downloaded.
 
-The RC lane's Network tracker: watches UniFi's uos-deb13 Network channel and
-moves unifi-os/pins-rc.env's app pin when a release newer than the last one
-triaged appears. That bump is a proposal, not an automatic release.
+The network11 lane's Network tracker: watches UniFi's uos-deb13 Network
+channel and moves unifi-os/pins-network11.env's app pin when a release newer
+than the last one triaged appears. That bump is a proposal, not an automatic
+release.
 """
 
 import io
@@ -27,13 +28,13 @@ from unifi_containers import pins as pinfile
 from unifi_containers.download import fetch, open_ranged, url_exists
 
 API = "https://fw-update.ubnt.com/api/firmware-latest"
-PINS = "unifi-os/pins.env"
-RC_PINS = "unifi-os/pins-rc.env"
+PINS = pinfile.UOS_NETWORK10_PINS
+NETWORK11_PINS = pinfile.UOS_NETWORK11_PINS
 README = "README.md"
 RELEASES_URL = "https://community.ui.com/releases"
 
 README_ROW_RE = re.compile(
-    r"^\| `ghcr\.io/oddparts/unifi-os-server` \| \S+ \| \[Release notes\]\([^)]*\) \|$",
+    r"^\| `ghcr\.io/oddparts/unifi-os-server:network10` \| \S+ \| \[Release notes\]\([^)]*\) \|$",
     re.MULTILINE,
 )
 
@@ -76,7 +77,7 @@ def parse_release(payload: bytes, platform: str, channel: str = "release") -> Re
 #: ships for. Both arches publish the same artifact; requiring them to agree
 #: catches a mid-publish read the same way the UOS-version pair below does.
 APP_PRODUCT_URL = f"{API}?filter=eq~~product~~unifi"
-RC_APP_PLATFORMS = ("uos-deb13-amd64", "uos-deb13-arm64")
+NETWORK11_PLATFORMS = ("uos-deb13-amd64", "uos-deb13-arm64")
 
 
 @dataclass
@@ -198,7 +199,7 @@ def check_versions_match(amd64: Release, arm64: Release) -> None:
 def _sub_pin(text: str, key: str, value: str) -> str:
     new, n = re.subn(rf"^{key}=.*$", f"{key}={value}", text, count=1, flags=re.MULTILINE)
     if n != 1:
-        raise RuntimeError(f"failed to rewrite {key} in pins.env")
+        raise RuntimeError(f"failed to rewrite {key} in the pins")
     return new
 
 
@@ -212,10 +213,10 @@ def rewrite_pins(text: str, version: str, amd64: Release, arm64: Release) -> str
 
 
 def rewrite_readme(text: str, version: str, link: str) -> str:
-    row = f"| `ghcr.io/oddparts/unifi-os-server` | {version} | [Release notes]({link}) |"
+    row = f"| `ghcr.io/oddparts/unifi-os-server:network10` | {version} | [Release notes]({link}) |"
     text, n = README_ROW_RE.subn(row, text, count=1)
     if n != 1:
-        raise RuntimeError("failed to rewrite README unifi-os-server row")
+        raise RuntimeError("failed to rewrite README unifi-os-server:network10 row")
     return text
 
 
@@ -235,10 +236,10 @@ def app_version_moved(current: str, latest: str) -> bool:
 
 
 def bump(write=False, repo_root=Path("."), opener=open_ranged):
-    """Move the GA lane to a newer UniFi OS release, and its app pin with it.
+    """Move the network10 lane to a newer UniFi OS release, and its app pin with it.
 
-    The app pin is whatever the new installer bundles: the GA lane ships UniFi
-    OS as it comes and does not track a separate Network channel. Returns the
+    The app pin is whatever the new installer bundles: the lane ships UniFi OS
+    as it comes and does not track a separate Network channel. Returns the
     new UOS version, or None when the pin is current.
     """
     pins_path = repo_root / PINS
@@ -263,16 +264,16 @@ def bump(write=False, repo_root=Path("."), opener=open_ranged):
 TRIAGED_KEY = "UOS_APP_TRIAGED"
 
 
-def bump_rc_app(write=False, repo_root=Path(".")):
-    """Propose moving the RC lane to a newer Network release.
+def bump_network11_app(write=False, repo_root=Path(".")):
+    """Propose moving the network11 lane to a newer Network release.
 
     Returns the new app version, or None when nothing newer than the triaged
     release is on the channel.
     """
-    pins_path = repo_root / RC_PINS
+    pins_path = repo_root / NETWORK11_PINS
     pins = pinfile.env_values(pins_path.read_text())
     triaged = pins.get(TRIAGED_KEY) or pins["UOS_APP_VERSION"]
-    latest = parse_app_release(fetch(APP_PRODUCT_URL), RC_APP_PLATFORMS)
+    latest = parse_app_release(fetch(APP_PRODUCT_URL), NETWORK11_PLATFORMS)
     if not app_version_moved(triaged, latest.version):
         return None
     if write:
@@ -281,9 +282,9 @@ def bump_rc_app(write=False, repo_root=Path(".")):
     return latest.version
 
 
-def rc_app_pr_body(version, opener=open_ranged):
+def network11_pr_body(version, opener=open_ranged):
     """What the reviewer of a Network bump needs: when it shipped, and what it pulls in."""
-    release = parse_app_release(fetch(APP_PRODUCT_URL), RC_APP_PLATFORMS)
+    release = parse_app_release(fetch(APP_PRODUCT_URL), NETWORK11_PLATFORMS)
     if release.version != version:
         published = f"the channel has since moved to {release.version}"
         depends = "not read"
@@ -297,7 +298,7 @@ def rc_app_pr_body(version, opener=open_ranged):
     deps = "\n".join(f"- {d.strip()}" for d in depends.split(",")) if "," in depends else depends
     return (
         f"Network {version} is on UniFi's uos-deb13 release channel ({published}).\n\n"
-        "This moves the RC lane's app pin. It does not merge or tag on its own: a new "
+        "This moves the network11 lane's app pin. It does not merge or tag on its own: a new "
         "Network version starts a re-measure round across go-unifi, the provider and "
         "ubitofu, so it lands deliberately.\n\n"
         f"Depends:\n{deps}\n"
@@ -316,7 +317,7 @@ def verify(repo_root=Path("."), pins_file=PINS):
     pins = pinfile.env_values((repo_root / pins_file).read_text())
     for key in ("UOS_VERSION", *SHA_KEYS, *URL_KEYS):
         if not pins.get(key):
-            print(f"FAIL: {key} missing from pins.env", file=sys.stderr)
+            print(f"FAIL: {key} missing from {pins_file}", file=sys.stderr)
             return 1
     for key in SHA_KEYS:
         if not re.fullmatch(r"[0-9a-f]{64}", pins[key]):

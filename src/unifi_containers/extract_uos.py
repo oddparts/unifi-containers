@@ -16,7 +16,7 @@ from unifi_containers import pins as pinfile
 from unifi_containers.download import download, verify_sha256
 
 #: src/unifi_containers/ -> the repo root, where the image directories live.
-PINS = Path(__file__).resolve().parents[2] / "unifi-os" / "pins.env"
+PINS = Path(__file__).resolve().parents[2] / pinfile.UOS_NETWORK10_PINS
 MEMBER = "image.tar"
 LOCAL_REPO = "uos-base"
 LOCAL_TAG = "local"
@@ -41,7 +41,7 @@ def select(pins, arch):
     try:
         return pins[f"UOS_URL_{suffix}"], pins[f"UOS_SHA256_{suffix}"]
     except KeyError as exc:
-        raise ExtractError(f"{exc.args[0]} missing from pins.env") from exc
+        raise ExtractError(f"{exc.args[0]} missing from the pins") from exc
 
 
 def extract_image_tar(installer, dest):

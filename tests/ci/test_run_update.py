@@ -21,15 +21,15 @@ def test_stable_lane_targets_main_with_the_network_files():
     assert bump.files == ("network/Dockerfile", "README.md")
 
 
-def test_uos_lane_stages_pins_not_the_dockerfile():
-    bump = update.plan("uos", "5.2.0")
-    assert bump.prefix == "unifi-os"
+def test_network10_lane_stages_pins_not_the_dockerfile():
+    bump = update.plan("network10", "6.0.30")
+    assert bump.prefix == "uos-network10"
     assert bump.base == "main"
-    assert bump.files == ("unifi-os/pins.env", "README.md")
-    assert bump.branch == "bump/unifi-os-5.2.0"
+    assert bump.files == ("unifi-os/pins-network10.env", "README.md")
+    assert bump.branch == "bump/uos-network10-6.0.30"
 
 
-@pytest.mark.parametrize("lane", ["stable", "uos"])
+@pytest.mark.parametrize("lane", ["stable", "network10", "network11"])
 def test_no_newer_version_short_circuits_every_lane(lane):
     # The updaters return None rather than printing a sentence for the caller to
     # recognise, so there is no phrasing to keep in step.
@@ -73,12 +73,12 @@ class _Client:
 
 
 BUMP = update.Bump(
-    lane="uos",
-    version="5.1.42",
-    prefix="unifi-os",
+    lane="network10",
+    version="6.0.30",
+    prefix="uos-network10",
     files=(),
     base="main",
-    branch="bump/unifi-os-5.1.42",
+    branch="bump/uos-network10-6.0.30",
 )
 
 NOW = datetime(2026, 9, 13, 12, 0, tzinfo=timezone.utc)
@@ -111,7 +111,7 @@ def test_a_bump_that_has_not_landed_in_a_day_fails_the_lane():
 def test_the_error_names_the_lane_and_the_version_it_is_stuck_below():
     with pytest.raises(update.forge.ForgeError) as excinfo:
         update.check_not_stalled(_Client("2026-09-11T12:00:00Z"), BUMP, now=NOW)
-    assert "uos" in str(excinfo.value) and "5.1.42" in str(excinfo.value)
+    assert "network10" in str(excinfo.value) and "6.0.30" in str(excinfo.value)
 
 
 def test_an_unknown_open_time_is_not_a_stall():
@@ -119,16 +119,22 @@ def test_an_unknown_open_time_is_not_a_stall():
     update.check_not_stalled(_Client(None), BUMP, now=NOW)
 
 
-def test_rc_lane_proposes_network_without_merging():
-    bump = update.plan("rc", "11.2.3-39000-1")
-    assert bump.files == ("unifi-os/pins-rc.env",)
+def test_network11_lane_proposes_network_without_merging():
+    bump = update.plan("network11", "11.2.3-39000-1")
+    assert bump.files == ("unifi-os/pins-network11.env",)
     assert bump.base == "main"
-    assert bump.branch == "bump/unifi-os-rc-11.2.3-39000-1"
-    assert bump.title == "unifi-os-rc: bump Network to 11.2.3-39000-1"
+    assert bump.branch == "bump/uos-network11-11.2.3-39000-1"
+    assert bump.title == "uos-network11: bump Network to 11.2.3-39000-1"
     assert bump.automerge is False
 
 
 def test_the_automerging_lanes_keep_their_titles():
-    assert update.plan("uos", "6.0.30").title == "unifi-os: bump to 6.0.30"
+    assert update.plan("network10", "6.0.30").title == "uos-network10: bump to 6.0.30"
     assert update.plan("stable", "10.6.120").title == "network: bump to 10.6.120"
-    assert update.plan("uos", "6.0.30").automerge
+    assert update.plan("network10", "6.0.30").automerge
+
+
+def test_the_old_lane_names_are_gone():
+    for lane in ("uos", "rc"):
+        with pytest.raises(ValueError):
+            update.plan(lane, "6.0.30")

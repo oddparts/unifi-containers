@@ -14,8 +14,6 @@ from unifi_containers import extract_uos as extract
 from unifi_containers import pins
 from unifi_containers.download import ChecksumError, sha256_of, verify_sha256
 
-PINS = REPO_ROOT / "unifi-os" / "pins.env"
-
 IMAGE_TAR = b"this is definitely a rootfs tarball" * 100
 # The installer is an ELF with the zip appended; nothing may depend on the
 # archive starting at offset 0.
@@ -74,9 +72,10 @@ def test_a_matching_checksum_passes(tmp_path):
     assert verify_sha256(artifact, sha256_of(artifact)) == sha256_of(artifact)
 
 
+@pytest.mark.parametrize("pin_file", sorted(pins.UOS_PIN_FILES.values()))
 @pytest.mark.parametrize("arch", ["amd64", "x86_64", "arm64", "aarch64"])
-def test_every_supported_arch_resolves_against_the_real_pins(arch):
-    url, sha = extract.select(pins.env_values(PINS.read_text()), arch)
+def test_every_supported_arch_resolves_against_the_real_pins(arch, pin_file):
+    url, sha = extract.select(pins.env_values((REPO_ROOT / pin_file).read_text()), arch)
     assert url.startswith("https://")
     assert len(sha) == 64
 

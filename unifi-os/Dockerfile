@@ -60,9 +60,9 @@ COPY src/unifi_runtime /usr/local/lib/unifi-containers/unifi_runtime
 
 # Install the pinned Network application using the product's own updater — the
 # same OTA a real console performs (uid-agent queries the firmware API for
-# platform uos-deb13-<arch> on UniFi OS 6). The GA lane pins what the installer
-# bundles, so there this only proves the pin; the RC lane pins a newer Network
-# and this is where it gets installed. Three
+# platform uos-deb13-<arch> on UniFi OS 6). The network10 lane pins what the
+# installer bundles, so there this only proves the pin; the network11 lane pins
+# a chosen Network 11 and this is where it gets installed. Three
 # accommodations for running it in a build step instead of a booted system:
 # vendorcheck writes the identity stamps the tooling reads (and proves them),
 # the /data dirs the agent expects don't exist yet, and the vendor's dpkg
