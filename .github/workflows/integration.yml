@@ -23,7 +23,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  uos-network10:
+  # Job ids are status-check names: main's branch protection (infra tofu)
+  # requires `integration / unifi-os`, so it keeps its pre-rename id.
+  unifi-os:
     if: github.server_url != 'https://github.com'
     # No container override: the runner executes actions with the job image's
     # own node, so actions/checkout only works where node exists (measured —
@@ -79,7 +81,7 @@ jobs:
   # consumers before anything here saw it (ubitofu run 2197). The boot-time
   # test prints each variant's time to healthy and seed phases, and fails when
   # the margin to the HEALTHCHECK start period gets thin.
-  uos-network11:
+  unifi-os-rc:
     if: github.server_url != 'https://github.com'
     runs-on: ${{ vars.CI_DOCKER_RUNNER || 'ubuntu-latest' }}
     steps:
