@@ -58,10 +58,11 @@ ENV container=docker \
 RUN mkdir -p /usr/local/uos/init.d
 COPY src/unifi_runtime /usr/local/lib/unifi-containers/unifi_runtime
 
-# Bring the bundled Network application up to the pinned current release using
-# the product's own updater — the same OTA a real console performs (uid-agent
-# queries the firmware API for platform uos-deb11-<arch>; the installer ships
-# whatever was current at its build, which trails GA by weeks). Three
+# Install the pinned Network application using the product's own updater — the
+# same OTA a real console performs (uid-agent queries the firmware API for
+# platform uos-deb13-<arch> on UniFi OS 6). The GA lane pins what the installer
+# bundles, so there this only proves the pin; the RC lane pins a newer Network
+# and this is where it gets installed. Three
 # accommodations for running it in a build step instead of a booted system:
 # vendorcheck writes the identity stamps the tooling reads (and proves them),
 # the /data dirs the agent expects don't exist yet, and the vendor's dpkg

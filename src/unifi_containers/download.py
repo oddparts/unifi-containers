@@ -6,6 +6,7 @@ carries the same headers and `follow_redirects`.
 """
 
 import hashlib
+import io
 
 import httpx
 
@@ -22,6 +23,54 @@ def fetch(url):
     response = httpx.get(url, headers=HEADERS, timeout=30, follow_redirects=True)
     response.raise_for_status()
     return response.content
+
+
+class Ranged(io.RawIOBase):
+    """A seekable, read-only view of `url` that fetches only the bytes asked for.
+
+    Reading one small member out of a 750 MB installer, or a .deb's control
+    file out of its head, costs a few range requests instead of the download.
+    """
+
+    def __init__(self, url, client=None):
+        self.url = url
+        self.client = client or httpx.Client(headers=HEADERS, timeout=60, follow_redirects=True)
+        probe = self.client.get(url, headers={"Range": "bytes=0-0"})
+        probe.raise_for_status()
+        if probe.status_code != 206:
+            raise RuntimeError(f"{url} does not serve byte ranges (HTTP {probe.status_code})")
+        self.size = int(probe.headers["Content-Range"].rsplit("/", 1)[1])
+        self.pos = 0
+
+    def readable(self):
+        return True
+
+    def seekable(self):
+        return True
+
+    def tell(self):
+        return self.pos
+
+    def seek(self, offset, whence=io.SEEK_SET):
+        base = {io.SEEK_SET: 0, io.SEEK_CUR: self.pos, io.SEEK_END: self.size}[whence]
+        self.pos = base + offset
+        return self.pos
+
+    def readinto(self, buffer):
+        if self.pos >= self.size or not len(buffer):
+            return 0
+        end = min(self.pos + len(buffer), self.size) - 1
+        response = self.client.get(self.url, headers={"Range": f"bytes={self.pos}-{end}"})
+        response.raise_for_status()
+        data = response.content
+        buffer[: len(data)] = data
+        self.pos += len(data)
+        return len(data)
+
+
+def open_ranged(url):
+    """`url` as a buffered, seekable file that reads over HTTP ranges."""
+    return io.BufferedReader(Ranged(url), 1 << 16)
 
 
 def url_exists(url):

@@ -26,12 +26,13 @@ Podman, Colima, Kubernetes.
 | `ghcr.io/oddparts/unifi-network` | 10.6.109 | [Release notes](https://community.ui.com/releases/UniFi-Network-Application-10-6-109/772020d5-1426-4015-bbd6-631d28803933) |
 | `ghcr.io/oddparts/unifi-os-server` | 6.0.24 | [Release notes](https://community.ui.com/releases) |
 
-The UOS images carry the **current** Network application, not the one the
-installer happened to bundle: the build runs the product's own updater
-(`uos runnable install unifi`) against the pinned release — the same OTA a
-real console performs. The bundled version is on every UOS image as the OCI
-label `org.unifi-containers.network-version`, and at runtime in
-`stat/sysinfo`.
+The GA UOS images carry the Network application the installer bundles. When the
+nightly updater moves `UOS_VERSION`, it reads the new installer's own dpkg
+status (over HTTP ranges, without downloading the installer) and pins that
+Network version with it. The build installs the pin through the product's own
+updater (`uos runnable install unifi`), the same OTA a real console performs.
+The Network version is on every UOS image as the OCI label
+`org.unifi-containers.network-version`, and at runtime in `stat/sysinfo`.
 
 ### Release candidates: UniFi OS Server 6 and Network 11
 
@@ -40,6 +41,12 @@ and Ubiquiti publishes no standalone Network 11 at all. So `unifi-os-server`
 has a second lane, under `-rc` names, pinned in `unifi-os/pins-rc.env`. It is
 cut by hand from versions the community releases API states are RCs, and it
 never moves `latest`, `sim` or `seeded`.
+
+The nightly updater watches UniFi's uos-deb13 Network channel for this lane.
+When a release newer than `UOS_APP_TRIAGED` in `pins-rc.env` appears, it opens
+a PR moving the lane's Network pin, with the release date and the package's
+dependencies in the body. That PR never merges or tags itself: a new Network
+version is a deliberate move.
 
 | Variant | Image tags | What it is |
 |---|---|---|

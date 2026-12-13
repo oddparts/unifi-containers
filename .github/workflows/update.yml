@@ -48,3 +48,19 @@ jobs:
         run: |
           curl -LsSf https://astral.sh/uv/install.sh | sh
           "$HOME/.local/bin/uv" run -p 3.13 unifi-containers update uos
+  # Network releases for the RC lane. Its PR does not merge itself: a new
+  # Network version starts a re-measure round downstream, so a person lands it.
+  unifi-os-rc:
+    if: github.server_url != 'https://github.com'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Propose the newest Network release for the RC lane
+        env:
+          FORGEJO_TOKEN: ${{ secrets.UNIFI_BOT_TOKEN }}
+          CI_FORGE_URL: ${{ github.server_url }}
+          CI_REPO: ${{ github.repository }}
+          CI_REPO_CLONE_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          "$HOME/.local/bin/uv" run -p 3.13 unifi-containers update rc

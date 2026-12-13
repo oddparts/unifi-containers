@@ -1,4 +1,7 @@
-"""Cron driver: run one updater lane and open an auto-merging bump PR.
+"""Cron driver: run one updater lane and open its bump PR.
+
+Most lanes' PRs merge themselves once checks pass. The rc lane's do not: a new
+Network version is a decision, so its PR waits for a person.
 
 Every endpoint comes from the CI_* variables; the credential is UNIFI_BOT_TOKEN.
 """
@@ -11,6 +14,8 @@ from unifi_containers import forge, gitops
 from unifi_containers.updaters import network as network_updater
 from unifi_containers.updaters import uos as uos_updater
 
+AUTOMATED_BODY = "Automated update ({lane} lane)."
+
 
 @dataclass(frozen=True)
 class Lane:
@@ -18,6 +23,9 @@ class Lane:
     prefix: str  # commit-subject and branch prefix
     files: tuple[str, ...]
     base: str  # branch the PR targets
+    automerge: bool = True
+    title: str = "bump to {version}"
+    body: Optional[Callable[[str], str]] = None  # version -> PR body
 
 
 LANES = {
@@ -33,6 +41,15 @@ LANES = {
         ("unifi-os/pins.env", "README.md"),
         "main",
     ),
+    "rc": Lane(
+        lambda: uos_updater.bump_rc_app(write=True),
+        "unifi-os-rc",
+        (uos_updater.RC_PINS,),
+        "main",
+        automerge=False,
+        title="bump Network to {version}",
+        body=uos_updater.rc_app_pr_body,
+    ),
 }
 
 
@@ -44,6 +61,8 @@ class Bump:
     files: tuple[str, ...]
     base: str
     branch: str
+    title: str = ""
+    automerge: bool = True
 
 
 def plan(lane_name, version):
@@ -60,15 +79,14 @@ def plan(lane_name, version):
         files=lane.files,
         base=lane.base,
         branch=f"bump/{lane.prefix}-{version}",
+        title=f"{lane.prefix}: {lane.title.format(version=version)}",
+        automerge=lane.automerge,
     )
 
 
-def open_pull(client, bump):
+def open_pull(client, bump, body):
     """Open the bump PR, or find the one an earlier run left behind."""
-    title = f"{bump.prefix}: bump to {bump.version}"
-    number = client.create_pull(
-        bump.base, bump.branch, title, f"Automated update ({bump.lane} lane)."
-    )
+    number = client.create_pull(bump.base, bump.branch, bump.title, body)
     if number is None:
         number = client.find_pull(bump.branch)
     if number is None:
@@ -117,7 +135,7 @@ def check_not_stalled(client, bump, limit=STALE_AFTER_HOURS, now=None):
 
 
 def run_lane(lane):
-    """Run one updater lane and open an auto-merging bump PR."""
+    """Run one updater lane and open its bump PR."""
     gitops.trust_workdir()
     repo = gitops.repository()
     target = gitops.push_target()
@@ -138,8 +156,7 @@ def run_lane(lane):
     client = forge.Forge.from_env()
 
     gitops.checkout_new_branch(repo, bump.branch)
-    message = f"{bump.prefix}: bump to {bump.version}"
-    gitops.commit(repo, bump.files, message, gitops.signature(*gitops.IDENTITY))
+    gitops.commit(repo, bump.files, bump.title, gitops.signature(*gitops.IDENTITY))
 
     gitops.push(
         target.url,
@@ -149,7 +166,13 @@ def run_lane(lane):
         repo=repo,
     )
 
-    number = open_pull(client, bump)
+    make_body = LANES[lane].body
+    body = make_body(bump.version) if make_body else AUTOMATED_BODY.format(lane=bump.lane)
+    number = open_pull(client, bump, body)
+    if not bump.automerge:
+        # Waiting on a person is this PR's normal state, not a stall.
+        print(f"opened PR #{number} for review ({bump.lane} {bump.version})")
+        return 0
     client.merge_when_green(number)
     print(f"opened auto-merging PR #{number} ({bump.lane} {bump.version})")
 

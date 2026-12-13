@@ -117,3 +117,18 @@ def test_the_error_names_the_lane_and_the_version_it_is_stuck_below():
 def test_an_unknown_open_time_is_not_a_stall():
     # A missing field must not invent a failure; only a measured age can.
     update.check_not_stalled(_Client(None), BUMP, now=NOW)
+
+
+def test_rc_lane_proposes_network_without_merging():
+    bump = update.plan("rc", "11.2.3-39000-1")
+    assert bump.files == ("unifi-os/pins-rc.env",)
+    assert bump.base == "main"
+    assert bump.branch == "bump/unifi-os-rc-11.2.3-39000-1"
+    assert bump.title == "unifi-os-rc: bump Network to 11.2.3-39000-1"
+    assert bump.automerge is False
+
+
+def test_the_automerging_lanes_keep_their_titles():
+    assert update.plan("uos", "6.0.30").title == "unifi-os: bump to 6.0.30"
+    assert update.plan("stable", "10.6.120").title == "network: bump to 10.6.120"
+    assert update.plan("uos", "6.0.30").automerge

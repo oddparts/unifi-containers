@@ -1,23 +1,34 @@
-"""Discover UniFi OS Server releases and update the pinned build.
+"""Discover UniFi OS Server and Network releases and update the pins.
 
-Queries the Ubiquiti firmware API for both platforms, requires their versions to
-match, and rewrites unifi-os/pins.env plus the README row. The API supplies
-sha256 checksums, so nothing is downloaded.
+The GA lane: queries the Ubiquiti firmware API for both installer platforms,
+requires their versions to match, and rewrites unifi-os/pins.env plus the
+README row. The API supplies sha256 checksums. The Network app pin follows
+whatever the new installer bundles, read out of the installer over HTTP ranges
+rather than downloaded.
+
+The RC lane's Network tracker: watches UniFi's uos-deb13 Network channel and
+moves unifi-os/pins-rc.env's app pin when a release newer than the last one
+triaged appears. That bump is a proposal, not an automatic release.
 """
 
+import io
 import json
 import re
 import sys
+import tarfile
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 from packaging.version import Version
 
 from unifi_containers import pins as pinfile
-from unifi_containers.download import fetch, url_exists
+from unifi_containers.download import fetch, open_ranged, url_exists
 
 API = "https://fw-update.ubnt.com/api/firmware-latest"
 PINS = "unifi-os/pins.env"
+RC_PINS = "unifi-os/pins-rc.env"
 README = "README.md"
 RELEASES_URL = "https://community.ui.com/releases"
 
@@ -60,30 +71,121 @@ def parse_release(payload: bytes, platform: str, channel: str = "release") -> Re
     )
 
 
-#: The bundled Network application, as UOS's own updater fetches it: product
-#: `unifi`, platform uos-deb11-<arch>. Both arches publish the same artifact;
-#: requiring them to agree catches a mid-publish read the same way the
-#: UOS-version pair below does.
+#: Network as UniFi OS's own updater fetches it: product `unifi`, one record per
+#: platform. uos-deb13 is UniFi OS 6 (Debian 13), the only platform Network 11
+#: ships for. Both arches publish the same artifact; requiring them to agree
+#: catches a mid-publish read the same way the UOS-version pair below does.
 APP_PRODUCT_URL = f"{API}?filter=eq~~product~~unifi"
-APP_PLATFORMS = ("uos-deb11-amd64", "uos-deb11-arm64")
+RC_APP_PLATFORMS = ("uos-deb13-amd64", "uos-deb13-arm64")
 
 
-def parse_app_version(payload: bytes, channel: str = "release") -> str:
-    """The release-channel version of the app's UOS deb, e.g. 10.6.101-35991-1."""
+@dataclass
+class AppRelease:
+    version: str  # full dpkg version, e.g. 11.1.61-38169-1
+    url: str  # the amd64 deb
+    created: str  # when the firmware API says it was published
+
+
+def parse_app_release(payload: bytes, platforms, channel: str = "release") -> AppRelease:
+    """The `channel` release of Network on `platforms`, which must agree."""
     fw = json.loads(payload)["_embedded"]["firmware"]
-    versions = set()
-    for platform in APP_PLATFORMS:
+    found = []
+    for platform in platforms:
         matched = [f for f in fw if f.get("platform") == platform and f.get("channel") == channel]
         if not matched:
             seen = sorted({f"{f.get('channel')}/{f.get('platform')}" for f in fw})
             raise RuntimeError(
-                f"the firmware API listed no {channel}/{platform} build of the "
-                f"bundled application (saw: {', '.join(seen) or 'nothing'})"
+                f"the firmware API listed no {channel}/{platform} build of "
+                f"Network (saw: {', '.join(seen) or 'nothing'})"
             )
-        versions.add(matched[0]["version"].lstrip("v"))
+        found.append(matched[0])
+    versions = sorted({f["version"].lstrip("v") for f in found})
     if len(versions) != 1:
-        raise RuntimeError(f"uos-deb11 platform versions disagree: {sorted(versions)}")
-    return versions.pop()
+        raise RuntimeError(f"{'/'.join(platforms)} versions disagree: {versions}")
+    return AppRelease(
+        version=versions[0],
+        url=found[0]["_links"]["data"]["href"],
+        created=str(found[0].get("created", "unknown")),
+    )
+
+
+#: The installer's own record of what its image ships, a member of the zip
+#: appended to it beside image.tar: "<debian codename>.dpkg.status", trixie on
+#: UniFi OS 6.
+STATUS_SUFFIX = ".dpkg.status"
+
+
+def dpkg_version(status: str, package: str) -> Optional[str]:
+    """The installed version of `package` in a dpkg status file, or None."""
+    for stanza in status.split("\n\n"):
+        fields = dict(
+            line.split(": ", 1)
+            for line in stanza.splitlines()
+            if ": " in line and not line.startswith((" ", "\t"))
+        )
+        if fields.get("Package") == package and fields.get("Status", "").endswith(" installed"):
+            return fields.get("Version")
+    return None
+
+
+def bundled_app_version(installer) -> str:
+    """The Network version a UniFi OS installer ships, from its dpkg status."""
+    with zipfile.ZipFile(installer) as archive:
+        names = [n for n in archive.namelist() if n.endswith(STATUS_SUFFIX)]
+        if len(names) != 1:
+            raise RuntimeError(
+                f"expected one *{STATUS_SUFFIX} in the installer, found {names or 'none'} "
+                f"— format drift? members: {', '.join(archive.namelist()[:12])}"
+            )
+        status = archive.read(names[0]).decode("utf-8", "replace")
+    version = dpkg_version(status, "unifi")
+    if not version:
+        raise RuntimeError(f"the installer's {names[0]} lists no installed unifi package")
+    return version
+
+
+def bundled_app_pair(amd64_url: str, arm64_url: str, opener=open_ranged) -> str:
+    """The Network version both installers bundle. They must agree."""
+    versions = {}
+    for arch, url in (("amd64", amd64_url), ("arm64", arm64_url)):
+        with opener(url) as installer:
+            versions[arch] = bundled_app_version(installer)
+    if versions["amd64"] != versions["arm64"]:
+        raise RuntimeError(f"the installers bundle different Network versions: {versions}")
+    return versions["amd64"]
+
+
+def deb_control(deb) -> str:
+    """The control file of a .deb, reading only the ar members before data.tar."""
+    if deb.read(8) != b"!<arch>\n":
+        raise RuntimeError("not a Debian package (no ar magic)")
+    while True:
+        header = deb.read(60)
+        if len(header) < 60:
+            raise RuntimeError("no control.tar member in the package")
+        name = header[:16].decode().strip().rstrip("/")
+        size = int(header[48:58])
+        if name.startswith("control.tar"):
+            with tarfile.open(fileobj=io.BytesIO(deb.read(size))) as tar:
+                member = tar.extractfile("./control")
+                if member is None:
+                    raise RuntimeError(f"{name} has no ./control")
+                return member.read().decode("utf-8", "replace")
+        deb.seek(size + size % 2, io.SEEK_CUR)
+
+
+def control_field(control: str, field: str) -> Optional[str]:
+    """One field of a control file, continuation lines folded back in."""
+    lines = control.splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith(f"{field}:"):
+            value = [line.split(":", 1)[1].strip()]
+            for more in lines[i + 1 :]:
+                if not more.startswith((" ", "\t")):
+                    break
+                value.append(more.strip())
+            return " ".join(v for v in value if v)
+    return None
 
 
 def check_versions_match(amd64: Release, arm64: Release) -> None:
@@ -132,43 +234,81 @@ def app_version_moved(current: str, latest: str) -> bool:
     return Version(latest.split("-")[0]) >= Version(current.split("-")[0])
 
 
-def bump(write=False, repo_root=Path(".")):
-    """Select a release and optionally rewrite the pins.
+def bump(write=False, repo_root=Path("."), opener=open_ranged):
+    """Move the GA lane to a newer UniFi OS release, and its app pin with it.
 
-    Returns the changed version (UOS release, or the bundled app's when only it
-    moved), or None when both pins are current.
+    The app pin is whatever the new installer bundles: the GA lane ships UniFi
+    OS as it comes and does not track a separate Network channel. Returns the
+    new UOS version, or None when the pin is current.
     """
     pins_path = repo_root / PINS
     readme_path = repo_root / README
-    pins = pinfile.env_values(pins_path.read_text())
-    current = pins["UOS_VERSION"]
+    current = pinfile.env_values(pins_path.read_text())["UOS_VERSION"]
     amd64 = parse_release(fetch(api_url("linux-x64")), "linux-x64")
     arm64 = parse_release(fetch(api_url("linux-arm64")), "linux-arm64")
     check_versions_match(amd64, arm64)
-    app = parse_app_version(fetch(APP_PRODUCT_URL))
+    if not Version(amd64.version) > Version(current):
+        return None
+    app = bundled_app_pair(amd64.url, arm64.url, opener=opener)
+    if write:
+        text = rewrite_pins(pins_path.read_text(), amd64.version, amd64, arm64)
+        pins_path.write_text(_sub_pin(text, "UOS_APP_VERSION", app))
+        readme_path.write_text(rewrite_readme(readme_path.read_text(), amd64.version, RELEASES_URL))
+    return amd64.version
 
-    uos_moved = Version(amd64.version) > Version(current)
-    app_moved = app_version_moved(pins.get("UOS_APP_VERSION", ""), app)
-    if not uos_moved and not app_moved:
+
+#: The newest Network release on the uos-deb13 channel that someone has already
+#: decided about. The tracker proposes only releases newer than this, so a
+#: move that is planned but not yet made does not get a second, competing PR.
+TRIAGED_KEY = "UOS_APP_TRIAGED"
+
+
+def bump_rc_app(write=False, repo_root=Path(".")):
+    """Propose moving the RC lane to a newer Network release.
+
+    Returns the new app version, or None when nothing newer than the triaged
+    release is on the channel.
+    """
+    pins_path = repo_root / RC_PINS
+    pins = pinfile.env_values(pins_path.read_text())
+    triaged = pins.get(TRIAGED_KEY) or pins["UOS_APP_VERSION"]
+    latest = parse_app_release(fetch(APP_PRODUCT_URL), RC_APP_PLATFORMS)
+    if not app_version_moved(triaged, latest.version):
         return None
     if write:
-        text = pins_path.read_text()
-        if uos_moved:
-            text = rewrite_pins(text, amd64.version, amd64, arm64)
-        text = _sub_pin(text, "UOS_APP_VERSION", app)
-        pins_path.write_text(text)
-        if uos_moved:
-            readme_path.write_text(
-                rewrite_readme(readme_path.read_text(), amd64.version, RELEASES_URL)
-            )
-    return amd64.version if uos_moved else app
+        text = _sub_pin(pins_path.read_text(), "UOS_APP_VERSION", latest.version)
+        pins_path.write_text(_sub_pin(text, TRIAGED_KEY, latest.version))
+    return latest.version
+
+
+def rc_app_pr_body(version, opener=open_ranged):
+    """What the reviewer of a Network bump needs: when it shipped, and what it pulls in."""
+    release = parse_app_release(fetch(APP_PRODUCT_URL), RC_APP_PLATFORMS)
+    if release.version != version:
+        published = f"the channel has since moved to {release.version}"
+        depends = "not read"
+    else:
+        published = f"published {release.created}"
+        try:
+            with opener(release.url) as deb:
+                depends = control_field(deb_control(deb), "Depends") or "none declared"
+        except Exception as exc:  # noqa: BLE001 - the PR still opens; say why
+            depends = f"could not be read: {exc}"
+    deps = "\n".join(f"- {d.strip()}" for d in depends.split(",")) if "," in depends else depends
+    return (
+        f"Network {version} is on UniFi's uos-deb13 release channel ({published}).\n\n"
+        "This moves the RC lane's app pin. It does not merge or tag on its own: a new "
+        "Network version starts a re-measure round across go-unifi, the provider and "
+        "ubitofu, so it lands deliberately.\n\n"
+        f"Depends:\n{deps}\n"
+    )
 
 
 SHA_KEYS = ("UOS_SHA256_AMD64", "UOS_SHA256_ARM64")
 URL_KEYS = ("UOS_URL_AMD64", "UOS_URL_ARM64")
 
 
-APP_VERSION_KEYS = ("UOS_APP_VERSION", "UOS_UPGRADE_FROM_APP_VERSION")
+APP_VERSION_KEYS = ("UOS_APP_VERSION", "UOS_UPGRADE_FROM_APP_VERSION", TRIAGED_KEY)
 
 
 def verify(repo_root=Path("."), pins_file=PINS):

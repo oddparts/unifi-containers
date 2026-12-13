@@ -87,8 +87,8 @@ def extract_uos_cmd(
 
 
 @app.command("update")
-def update_cmd(lane: str = typer.Argument(..., help="stable or uos")):
-    """Run one updater lane and open an auto-merging bump PR."""
+def update_cmd(lane: str = typer.Argument(..., help="stable, uos or rc")):
+    """Run one updater lane and open its bump PR (auto-merging except rc)."""
     if lane not in update.LANES:
         raise typer.BadParameter(f"unknown lane {lane!r}; expected {sorted(update.LANES)}")
     raise typer.Exit(update.run_lane(lane))
