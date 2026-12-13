@@ -363,4 +363,4 @@ def test_the_network11_lane_pins_its_own_file():
     from unifi_containers import pins
 
     assert pins.pin_file("uos-network11") == "unifi-os/pins-network11.env"
-    assert pins.pinned_version("uos-network11") == "6.0.21"
+    assert pins.pinned_version("uos-network11") == "6.0.24"

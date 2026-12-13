@@ -29,7 +29,7 @@ Those images are frozen: nothing builds them or moves their tags any more.
 |---|---|---|
 | `ghcr.io/oddparts/unifi-network` | 10.6.109 | [Release notes](https://community.ui.com/releases/UniFi-Network-Application-10-6-109/772020d5-1426-4015-bbd6-631d28803933) |
 | `ghcr.io/oddparts/unifi-os-server:network10` | 6.0.24 | [Release notes](https://community.ui.com/releases) |
-| `ghcr.io/oddparts/unifi-os-server:network11` | 6.0.21 | [Release notes](https://community.ui.com/releases) |
+| `ghcr.io/oddparts/unifi-os-server:network11` | 6.0.24 | [Release notes](https://community.ui.com/releases) |
 
 The `unifi-os-server` versions are UniFi OS versions; each lane's Network
 version is in its pins file and leads its image tags (see below).

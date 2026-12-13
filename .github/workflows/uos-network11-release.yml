@@ -3,7 +3,7 @@ name: uos-network11 release
 # UniFi OS 6 with a chosen Network 11: uos-network11/<version>-<build> tags,
 # cut by hand from unifi-os/pins-network11.env. It publishes into the same
 # package as uos-network10 under names that carry both versions
-# (11.0.104-uos6.0.21, network11, ...), and as its own product it never moves
+# (11.1.61-uos6.0.24, network11, ...), and as its own product it never moves
 # the network10 names.
 #
 # Shaped like uos-network10-release.yml, but every per-variant step loops over
