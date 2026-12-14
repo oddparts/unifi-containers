@@ -58,6 +58,10 @@ TAILED_LOGS = (
     "/var/log/mongodb/mongodb.log",
     "/usr/lib/unifi/logs/server.log",
     "/usr/lib/unifi/logs/unifi-core.log",
+    # The owner seed's own log, and the line it ends with when it gives up and
+    # stops the container. Unit output does not reach `docker logs` on its
+    # own: systemd as PID 1 does not hold the container's stdout; this tail does.
+    "/var/log/uos-seed-owner.log",
 )
 
 Relink = namedtuple("Relink", "original target migrate")
