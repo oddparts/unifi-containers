@@ -15,7 +15,7 @@ from pytest_httpserver import RequestMatcher
 
 from unifi_runtime.http import Response
 from unifi_runtime.seed import uos_owner
-from unifi_runtime.unifi.ucore import CLASSIC_PROXY, Ucore
+from unifi_runtime.unifi.ucore import CLASSIC_PROXY, Ucore, is_core_payload
 from unifi_runtime.unifi.ulp import Ulp
 
 KEY_PROBE = CLASSIC_PROXY.format(site="default")
@@ -671,3 +671,39 @@ def test_a_long_api_wait_says_what_it_last_saw(httpserver, logged, nap):
     expected = (uos_owner.API_WAIT_ATTEMPTS - 1) // uos_owner.PROGRESS_EVERY
     assert len(progress) == expected
     assert "keys ['other']" in progress[0]
+
+
+def test_an_already_set_up_console_still_counts_as_answering():
+    # Provider acctest run 2981: after setup and the Network app's "migration
+    # to UniFi OS", /api/system answers without isSetup, and every retried
+    # seed waited ten minutes for it.
+    linked = {"cloudConnected": False, "deviceState": "ready", "hardware": {}, "name": "x"}
+    assert is_core_payload(linked)
+    assert is_core_payload({"isSetup": False})
+    assert not is_core_payload({})
+    assert not is_core_payload(None)
+
+
+def test_the_deadline_counts_from_container_start(tmp_path, logged):
+    # A retry past the deadline gives up at once instead of starting a fresh
+    # 25 minutes the health window does not have.
+    cfg = uos_owner.config_from_env({})
+    code = uos_owner.run(
+        cfg,
+        ucore=object(),
+        ulp=object(),
+        log=logged.append,
+        age=lambda: uos_owner.SEED_DEADLINE_SECONDS + 1,
+    )
+    assert code == 1
+    assert any(line.startswith("out of time") for line in logged)
+
+
+def test_container_age_reads_pid_1s_start(tmp_path):
+    (tmp_path / "1").mkdir()
+    (tmp_path / "uptime").write_text("1000.00 5.00\n")
+    hz = __import__("os").sysconf("SC_CLK_TCK")
+    fields = ["S"] + ["0"] * 18 + [str(400 * hz)]
+    (tmp_path / "1" / "stat").write_text("1 (systemd) " + " ".join(fields) + " 0 0\n")
+    assert uos_owner.container_age(str(tmp_path)) == pytest.approx(600)
+    assert uos_owner.container_age(str(tmp_path / "missing")) == 0.0

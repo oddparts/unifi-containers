@@ -31,7 +31,7 @@ class Ucore:
 
     def is_api_answering(self):
         """True once /api/system returns its real payload; an empty 200 from nginx must not pass."""
-        return "isSetup" in self.system().json()
+        return is_core_payload(self.system().json())
 
     def setup(self, name, username, password, country=840, timezone="UTC", timeout=90):
         """POST /api/setup — creates the Owner. `country` is ISO-3166 numeric; takes ~25-31s."""
@@ -88,3 +88,16 @@ class Ucore:
         if response.ok and "meta" not in response.json():
             return NO_VERDICT
         return response.status
+
+
+#: Keys only unifi-core's own /api/system payload carries. `isSetup` alone was
+#: not enough: on a console that has been set up and then linked the Network
+#: app ("migration to UniFi OS"), the unauthenticated payload drops it while
+#: keeping the rest (provider acctest run 2981, the 11.1.61 upgrade variant),
+#: and a seed retry waited 10 minutes for a key that never came back.
+CORE_KEYS = frozenset({"isSetup", "deviceState", "hardware"})
+
+
+def is_core_payload(body):
+    """Whether a decoded /api/system body is unifi-core's, not nginx's or a shell's."""
+    return isinstance(body, dict) and not CORE_KEYS.isdisjoint(body)

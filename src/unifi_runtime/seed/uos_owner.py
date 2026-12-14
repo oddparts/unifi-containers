@@ -11,7 +11,7 @@ import time
 from collections import namedtuple
 
 from ..env import is_enabled, setting
-from ..unifi.ucore import Ucore
+from ..unifi.ucore import Ucore, is_core_payload
 from ..unifi.ulp import Ulp
 
 LOGFILE = "/var/log/uos-seed-owner.log"
@@ -29,10 +29,12 @@ KEY_CHECK_ATTEMPTS = 36
 #: ULP learns the owner from /api/setup but lags it: 60 x 5s, ~5 min.
 OWNER_WAIT_ATTEMPTS = 60
 POLL_SECONDS = 5
-#: A key minted moments ago can be refused 401 before the console honours it:
-#: measured on 6.0.21 after a slow setup (forge run 485). Rejections of a fresh
-#: key count only after this many polls, ~1 min.
-FRESH_KEY_GRACE = 12
+#: A key minted moments ago is refused 401 until the Network app behind the
+#: probe has linked itself to UniFi OS. Measured: forge run 485 (6.0.21), and
+#: provider acctest run 2981, where Network 10.6.109 on the upgrade variant
+#: linked ("migration to UniFi OS") 16s after a 1-minute grace ran out.
+#: Rejections of a fresh key count only after this many polls, ~5 min.
+FRESH_KEY_GRACE = 60
 #: A wait that has not finished says what it last saw this often, so a stalled
 #: seed is not silent (run 485: a retried seed logged nothing for 9 minutes).
 PROGRESS_EVERY = 12
@@ -54,6 +56,24 @@ SEED_DEADLINE_SECONDS = 25 * 60
 
 #: Set by run(); None when a function is called on its own (as the tests do).
 _deadline = None
+
+
+def container_age(proc="/proc"):
+    """Seconds since this container's PID 1 started, or 0 when /proc can't say.
+
+    /proc/uptime is the host's, so the age is uptime less PID 1's start time.
+    The deadline counts from here, not from each run: systemd retries a failed
+    seed, and a fresh 25 minutes per retry would outlast the health window.
+    """
+    try:
+        with open(f"{proc}/uptime") as handle:
+            uptime = float(handle.read().split()[0])
+        with open(f"{proc}/1/stat") as handle:
+            # Field 22, counted after the parenthesised command name.
+            started = int(handle.read().rsplit(")", 1)[1].split()[19])
+        return max(0.0, uptime - started / os.sysconf("SC_CLK_TCK"))
+    except (OSError, ValueError, IndexError):
+        return 0.0
 
 
 def out_of_time(clock=time.monotonic):
@@ -119,7 +139,7 @@ def wait_for_api(ucore, log, sleep=time.sleep):
         if out_of_time():
             break
         last = ucore.system()
-        if "isSetup" in last.json():
+        if is_core_payload(last.json()):
             # How long the core took is the number a too-short health window
             # is measured against, so it goes in the journal every boot.
             log(f"ucore answered /api/system after {attempt * POLL_SECONDS}s")
@@ -305,7 +325,10 @@ def ensure_api_key(ucore, ulp, cfg, log, sleep=time.sleep):
 
     # A key that mints but does not authenticate is worse than no key: it
     # would publish a credential the harness cannot use. Prove it first.
-    if key_check(ucore, key, log, sleep=sleep, grace=FRESH_KEY_GRACE) != KEY_OK:
+    verdict = key_check(
+        ucore, key, log, sleep=sleep, attempts=FRESH_KEY_GRACE + 12, grace=FRESH_KEY_GRACE
+    )
+    if verdict != KEY_OK:
         log("FAILED: minted key does not authenticate the key probe")
         return False
 
@@ -319,7 +342,9 @@ def ensure_api_key(ucore, ulp, cfg, log, sleep=time.sleep):
     return True
 
 
-def run(cfg, ucore=None, ulp=None, log=None, sleep=time.sleep, clock=time.monotonic):
+def run(
+    cfg, ucore=None, ulp=None, log=None, sleep=time.sleep, clock=time.monotonic, age=container_age
+):
     global _deadline
     ucore = Ucore() if ucore is None else ucore
     ulp = Ulp() if ulp is None else ulp
@@ -331,8 +356,12 @@ def run(cfg, ucore=None, ulp=None, log=None, sleep=time.sleep, clock=time.monoto
         return ok
 
     # The real clock, whatever `clock` a caller passes for the phase log.
-    _deadline = time.monotonic() + SEED_DEADLINE_SECONDS
+    remaining = SEED_DEADLINE_SECONDS - age()
+    _deadline = time.monotonic() + remaining
     try:
+        if remaining <= 0:
+            log(f"out of time: the container is past the seed's {SEED_DEADLINE_SECONDS}s deadline")
+            return 1
         if not phase("waiting for unifi-core", wait_for_api(ucore, log, sleep=sleep)):
             return 1
         if not phase("owner", ensure_owner(ucore, ulp, cfg, log, sleep=sleep)):
