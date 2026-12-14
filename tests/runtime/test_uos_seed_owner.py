@@ -650,6 +650,7 @@ def test_a_fresh_key_is_given_time_before_a_401_counts(httpserver, logged, nap):
         ucore, "k", logged.append, sleep=nap.append, grace=uos_owner.FRESH_KEY_GRACE
     )
     assert verdict == uos_owner.KEY_OK
+    assert sum("fresh API key refused (HTTP 401)" in line for line in logged) == 1
     httpserver.check()
 
 

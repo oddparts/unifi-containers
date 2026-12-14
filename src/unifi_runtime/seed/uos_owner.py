@@ -227,9 +227,15 @@ def key_check(ucore, key, log, sleep=time.sleep, attempts=KEY_CHECK_ATTEMPTS, gr
         code = ucore.api_key_status(key)
         if code == 200:
             return KEY_OK
-        if code in (401, 403) and attempt >= grace:
-            log(f"API key rejected by the console (HTTP {code})")
-            return KEY_REJECTED
+        if code in (401, 403):
+            if attempt >= grace:
+                log(f"API key rejected by the console (HTTP {code})")
+                return KEY_REJECTED
+            if attempt == 0:
+                log(
+                    f"fresh API key refused (HTTP {code}); allowing the console up to "
+                    f"{grace * POLL_SECONDS}s to honour it"
+                )
         sleep(POLL_SECONDS)
     log(
         f"no verdict on the API key after {attempts} attempts "
