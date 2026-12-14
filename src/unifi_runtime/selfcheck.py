@@ -30,6 +30,7 @@ MODULES = (
     "unifi_runtime.vendorcheck",
     "unifi_runtime.upgrade",
     "unifi_runtime.fixture",
+    "unifi_runtime.timed_hook",
 )
 
 

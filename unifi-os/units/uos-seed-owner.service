@@ -5,10 +5,18 @@
 Description=Seed the UOS owner admin headlessly (test target)
 After=unifi-core.service
 Wants=unifi-core.service
+# A seed that gives up while unifi-core is restarting is retried, not left
+# failed for the whole health window with no API key ever written (go-unifi
+# runs 3281, 3286; run 480 here). The seed is idempotent. Bounded so a seed
+# that can never succeed stops well before the 30-minute window ends.
+StartLimitIntervalSec=45min
+StartLimitBurst=4
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+Restart=on-failure
+RestartSec=30s
 Environment=PYTHONPATH=/usr/local/lib/unifi-containers
 EnvironmentFile=-/run/uos-seed-owner.env
 ExecStart=/usr/bin/python3 -m unifi_runtime.seed.uos_owner

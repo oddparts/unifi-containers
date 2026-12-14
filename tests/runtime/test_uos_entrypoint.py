@@ -165,6 +165,9 @@ def test_every_shipped_unit_is_accounted_for():
         # without it journald dies 218/CAPABILITIES under the cap contract and
         # every unit's stdout/stderr is lost.
         "systemd-journald.service.d",
+        # Likewise for unifi-core: a longer start timeout, bounded restarts,
+        # and the vendor pre-start hook run under a timer.
+        "unifi-core.service.d",
     }
     for _, names in uos.UNIT_FLAGS:
         assert set(names) <= shipped
