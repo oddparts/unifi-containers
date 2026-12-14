@@ -29,6 +29,13 @@ KEY_CHECK_ATTEMPTS = 36
 #: ULP learns the owner from /api/setup but lags it: 60 x 5s, ~5 min.
 OWNER_WAIT_ATTEMPTS = 60
 POLL_SECONDS = 5
+#: A key minted moments ago can be refused 401 before the console honours it:
+#: measured on 6.0.21 after a slow setup (forge run 485). Rejections of a fresh
+#: key count only after this many polls, ~1 min.
+FRESH_KEY_GRACE = 12
+#: A wait that has not finished says what it last saw this often, so a stalled
+#: seed is not silent (run 485: a retried seed logged nothing for 9 minutes).
+PROGRESS_EVERY = 12
 #: /api/setup can briefly 4xx/5xx while the Network App finishes coming up.
 SETUP_ATTEMPTS = 5
 SETUP_RETRY_SECONDS = 15
@@ -117,6 +124,11 @@ def wait_for_api(ucore, log, sleep=time.sleep):
             # is measured against, so it goes in the journal every boot.
             log(f"ucore answered /api/system after {attempt * POLL_SECONDS}s")
             return True
+        if attempt and attempt % PROGRESS_EVERY == 0:
+            log(
+                f"still waiting for /api/system after {attempt * POLL_SECONDS}s "
+                f"(last: HTTP {last.status}, keys {sorted(last.json())[:8]})"
+            )
         sleep(POLL_SECONDS)
     seen = sorted(last.json()) if last is not None else []
     log(
@@ -201,20 +213,21 @@ def ensure_owner(ucore, ulp, cfg, log, sleep=time.sleep):
     return False
 
 
-def key_check(ucore, key, log, sleep=time.sleep, attempts=KEY_CHECK_ATTEMPTS):
+def key_check(ucore, key, log, sleep=time.sleep, attempts=KEY_CHECK_ATTEMPTS, grace=0):
     """Tri-state: KEY_OK / KEY_REJECTED / KEY_NO_VERDICT.
 
     Only a clear 401/403 is a rejection. "Still starting" must not read as a
     dead key, or every slow boot mints a duplicate and leaks the old one.
+    `grace` polls of 401/403 are tolerated first, for a key just minted.
     """
     code = None
-    for _ in range(attempts):
+    for attempt in range(attempts):
         if out_of_time():
             break
         code = ucore.api_key_status(key)
         if code == 200:
             return KEY_OK
-        if code in (401, 403):
+        if code in (401, 403) and attempt >= grace:
             log(f"API key rejected by the console (HTTP {code})")
             return KEY_REJECTED
         sleep(POLL_SECONDS)
@@ -286,7 +299,7 @@ def ensure_api_key(ucore, ulp, cfg, log, sleep=time.sleep):
 
     # A key that mints but does not authenticate is worse than no key: it
     # would publish a credential the harness cannot use. Prove it first.
-    if key_check(ucore, key, log, sleep=sleep) != KEY_OK:
+    if key_check(ucore, key, log, sleep=sleep, grace=FRESH_KEY_GRACE) != KEY_OK:
         log("FAILED: minted key does not authenticate the key probe")
         return False
 

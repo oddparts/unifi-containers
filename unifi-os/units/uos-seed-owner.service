@@ -18,6 +18,8 @@ RemainAfterExit=yes
 Restart=on-failure
 RestartSec=30s
 Environment=PYTHONPATH=/usr/local/lib/unifi-containers
+# Unbuffered, so the journal stamps each line when it happens, not at exit.
+Environment=PYTHONUNBUFFERED=1
 EnvironmentFile=-/run/uos-seed-owner.env
 ExecStart=/usr/bin/python3 -m unifi_runtime.seed.uos_owner
 StandardOutput=journal+console

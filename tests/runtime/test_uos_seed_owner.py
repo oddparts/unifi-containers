@@ -635,3 +635,38 @@ def test_the_seed_deadline_stops_a_wait(monkeypatch, logged, nap):
 def test_no_deadline_outside_a_seed_run():
     assert uos_owner._deadline is None
     assert not uos_owner.out_of_time()
+
+
+def test_a_fresh_key_is_given_time_before_a_401_counts(httpserver, logged, nap):
+    # Forge run 485: a key minted after a slow setup was refused 401 on the
+    # first probe and the seed failed, though the console would have taken it.
+    for _ in range(3):
+        httpserver.expect_oneshot_request(KEY_PROBE, method="GET").respond_with_data(status=401)
+    httpserver.expect_request(KEY_PROBE, method="GET").respond_with_json(
+        {"meta": {"rc": "ok"}, "data": []}
+    )
+    ucore, _ = clients(httpserver)
+    verdict = uos_owner.key_check(
+        ucore, "k", logged.append, sleep=nap.append, grace=uos_owner.FRESH_KEY_GRACE
+    )
+    assert verdict == uos_owner.KEY_OK
+    httpserver.check()
+
+
+def test_a_fresh_key_still_refused_after_the_grace_is_rejected(httpserver, logged, nap):
+    httpserver.expect_request(KEY_PROBE, method="GET").respond_with_data(status=401)
+    ucore, _ = clients(httpserver)
+    verdict = uos_owner.key_check(ucore, "k", logged.append, sleep=nap.append, grace=3)
+    assert verdict == uos_owner.KEY_REJECTED
+    httpserver.assert_request_made(KEY, count=4)
+
+
+def test_a_long_api_wait_says_what_it_last_saw(httpserver, logged, nap):
+    # Run 485: a retried seed sat in this wait for 9 minutes and logged nothing.
+    httpserver.expect_request("/api/system", method="GET").respond_with_json({"other": 1})
+    ucore, _ = clients(httpserver)
+    assert not uos_owner.wait_for_api(ucore, logged.append, sleep=nap.append)
+    progress = [line for line in logged if line.startswith("still waiting for /api/system")]
+    expected = (uos_owner.API_WAIT_ATTEMPTS - 1) // uos_owner.PROGRESS_EVERY
+    assert len(progress) == expected
+    assert "keys ['other']" in progress[0]
