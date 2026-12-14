@@ -89,7 +89,8 @@ RUN set -e \
 COPY unifi-os/units/ /etc/systemd/system/
 RUN systemd-analyze verify /etc/systemd/system/uos-network-direct.socket \
       /etc/systemd/system/uos-network-direct.service \
-      /etc/systemd/system/uos-seed-owner.service
+      /etc/systemd/system/uos-seed-owner.service \
+      /etc/systemd/system/uos-seed-gave-up.service
 
 # systemd shutdown signal
 STOPSIGNAL SIGRTMIN+3

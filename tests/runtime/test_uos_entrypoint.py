@@ -160,6 +160,8 @@ def test_every_shipped_unit_is_accounted_for():
         "uos-network-direct.socket",
         "uos-network-direct.service",
         "uos-seed-owner.service",
+        # Never enabled: started by the seed's OnFailure= when it gives up.
+        "uos-seed-gave-up.service",
         "uos-readyz.service",
         # Not a unit: a drop-in for the stock journald unit, always in effect —
         # without it journald dies 218/CAPABILITIES under the cap contract and
