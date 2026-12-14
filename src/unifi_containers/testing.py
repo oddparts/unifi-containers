@@ -23,7 +23,6 @@ from typing import Any
 
 import docker as docker_sdk
 from testcontainers.core.container import DockerContainer
-from testcontainers.core.wait_strategies import HealthcheckWaitStrategy
 
 from unifi_runtime import env, fixture, readyz, upgrade
 from unifi_runtime.seed import network_wizard
@@ -310,6 +309,21 @@ def dump_boot_diagnostics(container: DockerContainer) -> None:
             "owner seed",
             ["journalctl", "-u", "uos-seed-owner", "-o", "short-precise", "--no-pager"],
         ),
+        # Which pre-start step unifi-core spent its start timeout in, if any.
+        ("unifi-core pre-start", ["cat", "/var/log/unifi-core-pre-start.log"]),
+        # The seed's own log file: journald is unreliable in this image.
+        ("owner seed log", ["cat", "/var/log/uos-seed-owner.log"]),
+        (
+            "unifi-core state",
+            [
+                "systemctl",
+                "show",
+                "unifi-core",
+                "postgresql@14-main",
+                "-p",
+                "Id,ActiveState,Result,NRestarts,NeedDaemonReload,SourcePath,DropInPaths",
+            ],
+        ),
         (
             "probe verdict",
             ["sh", "-c", 'python3 -m unifi_runtime.healthcheck "$READYZ_PROBE"; echo rc=$?'],
@@ -325,18 +339,19 @@ def dump_boot_diagnostics(container: DockerContainer) -> None:
 
 @contextmanager
 def booted(container: DockerContainer, timeout: int) -> Iterator[DockerContainer]:
-    """Start `container`, wait for its own healthcheck, and always tear it down."""
-    container.waiting_for(HealthcheckWaitStrategy().with_startup_timeout(timeout))
+    """Start `container`, wait for its own healthcheck, and always tear it down.
+
+    The wait is ours, not a testcontainers wait strategy: when that strategy
+    gives up, testcontainers removes the container before raising, so every
+    diagnostic exec afterwards met "No such container" (run 480). wait_healthy
+    dumps the diagnostics while the container still exists.
+    """
     try:
-        with container as running:
-            yield running
-    except (RuntimeError, TimeoutError):
-        # The wait strategy's verdict, not a test assertion: grab evidence
-        # from the container before the context manager tears it down.
-        # "unhealthy" raises RuntimeError; never getting there inside the
-        # timeout raises the builtin TimeoutError, which is not one.
-        dump_boot_diagnostics(container)
-        raise
+        container.start()
+        wait_healthy(container, timeout)
+        yield container
+    finally:
+        container.stop()
 
 
 def _instant(stamp: str) -> datetime.datetime:
@@ -368,7 +383,10 @@ def health_verdict(state: dict[str, Any]) -> str:
 
 
 def wait_healthy(container: DockerContainer, timeout: int, poll: float = 2.0) -> None:
-    """Wait for this boot's own healthcheck verdict. Raises on unhealthy or on timeout."""
+    """Wait for this boot's own healthcheck verdict. Raises on unhealthy or on timeout.
+
+    Every failure dumps the boot diagnostics first, while the container exists.
+    """
     wrapped = container.get_wrapped_container()
     deadline = time.monotonic() + timeout
     while True:
@@ -378,18 +396,16 @@ def wait_healthy(container: DockerContainer, timeout: int, poll: float = 2.0) ->
             # An exited container keeps its last health record, which would
             # read as pending for the whole timeout.
             dump_boot_diagnostics(container)
-            raise RuntimeError(
-                f"container {state.get('Status')} (exit {state.get('ExitCode')}) after restart"
-            )
+            raise RuntimeError(f"container {state.get('Status')} (exit {state.get('ExitCode')})")
         verdict = health_verdict(state)
         if verdict == "healthy":
             return
         if verdict == "unhealthy":
             dump_boot_diagnostics(container)
-            raise RuntimeError("container reported unhealthy after restart")
+            raise RuntimeError("container reported unhealthy")
         if time.monotonic() > deadline:
             dump_boot_diagnostics(container)
-            raise TimeoutError(f"container not healthy {timeout}s after restart")
+            raise TimeoutError(f"container not healthy within {timeout}s")
         time.sleep(poll)
 
 
