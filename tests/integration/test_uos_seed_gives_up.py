@@ -27,7 +27,7 @@ pytestmark = [
 ALWAYS_FAILS = (
     "[Service]\\n"
     "ExecStart=\\n"
-    "ExecStart=/bin/sh -c 'echo forced-seed-failure >> /var/log/uos-seed-owner.log; exit 1'\\n"
+    'ExecStart=/bin/sh -c "echo forced-seed-failure >> /var/log/uos-seed-owner.log; exit 1"\\n'
     "RestartSec=2s\\n"
 )
 EXIT_CODE = 70

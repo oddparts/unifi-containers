@@ -37,9 +37,11 @@ POLL_SECONDS = 5
 #: placeholder until enough seeded boots have logged their refusal time and
 #: the Network app's link time (network_link_time) to size it from.
 FRESH_KEY_GRACE = 60
-#: The Network app's own log on UniFi OS, and the line it writes once it has
-#: linked itself to the console; the fresh-key 401s last until then.
-NETWORK_LOG = "/data/unifi/logs/server.log"
+#: Where the Network app's own log lives on UniFi OS: /data/unifi on 6.0.21
+#: with Network 11, /unifi/app on 6.0.24 with the bundled 10.6.109. The line
+#: below is the one it writes once it has linked itself to the console; the
+#: fresh-key 401s last until then.
+NETWORK_LOGS = ("/data/unifi/logs/server.log", "/unifi/app/logs/server.log")
 LINKED = "Finished migration to UniFi OS"
 #: A wait that has not finished says what it last saw this often, so a stalled
 #: seed is not silent (run 485: a retried seed logged nothing for 9 minutes).
@@ -276,17 +278,18 @@ def key_check(ucore, key, log, sleep=time.sleep, attempts=KEY_CHECK_ATTEMPTS, gr
     return KEY_NO_VERDICT
 
 
-def network_link_time(path=NETWORK_LOG):
-    """The timestamp of the Network app's "linked to UniFi OS" line, or None."""
-    try:
-        with open(path, errors="replace") as handle:
-            lines = [line for line in handle if LINKED in line]
-    except OSError:
-        return None
-    if not lines:
-        return None
-    stamp = lines[-1].split("]", 1)[0].lstrip("[").strip()
-    return stamp or None
+def network_link_time(paths=NETWORK_LOGS):
+    """The timestamp of the Network app's "linked to UniFi OS" line, or why there is none."""
+    for path in paths:
+        try:
+            with open(path, errors="replace") as handle:
+                lines = [line for line in handle if LINKED in line]
+        except OSError:
+            continue
+        if lines:
+            return lines[-1].split("]", 1)[0].lstrip("[").strip()
+        return f"no '{LINKED}' line yet in {path}"
+    return f"no Network log at {', '.join(paths)}"
 
 
 def publish_key(path, key):
@@ -402,7 +405,7 @@ def run(
             "API key", ensure_api_key(ucore, ulp, cfg, log, sleep=sleep)
         ):
             return 1
-        log(f"Network linked to UniFi OS at {link_time() or 'an unlogged time'}")
+        log(f"Network linked to UniFi OS: {link_time()}")
         return 0
     finally:
         _deadline = None

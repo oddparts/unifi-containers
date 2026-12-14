@@ -727,5 +727,10 @@ def test_network_link_time_reads_the_apps_own_line(tmp_path):
         "[2026-12-14T08:39:58,412Z] <WebSocketClient-AsyncIO-6> INFO  migration - "
         "Finished migration to UniFi OS\n"
     )
-    assert uos_owner.network_link_time(str(log)) == "2026-12-14T08:39:58,412Z"
-    assert uos_owner.network_link_time(str(tmp_path / "missing")) is None
+    missing = str(tmp_path / "missing")
+    assert uos_owner.network_link_time((missing, str(log))) == "2026-12-14T08:39:58,412Z"
+    assert uos_owner.network_link_time((missing,)) == f"no Network log at {missing}"
+    log.write_text("[2026-12-14T08:39:38,001Z] <launcher> INFO  startup - Startup complete\n")
+    assert "no 'Finished migration to UniFi OS' line yet" in uos_owner.network_link_time(
+        (str(log),)
+    )
