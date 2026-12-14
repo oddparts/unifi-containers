@@ -11,7 +11,6 @@ The report goes to a file, not the journal: the unit's LogLevelMax=warning
 drops anything this writes there, and journald is unreliable in this image.
 """
 
-import os
 import signal
 import subprocess
 import sys
@@ -22,7 +21,9 @@ SLOWEST = 8
 #: bash 5 for $EPOCHREALTIME, as the image ships. Older shells still run the
 #: hook; the report just has no steps.
 BASH = "/bin/bash"
-PS4 = "+${EPOCHREALTIME} "
+#: Set inside the shell: bash ignores PS4 from the environment when run as
+#: root, which is how systemd runs this hook (forge run 485 traced nothing).
+TRACE = 'PS4="+\\${EPOCHREALTIME} "; set -x; . "$0"'
 
 
 def parse(line):
@@ -55,9 +56,9 @@ def report(hook, steps, started, end, outcome):
     return "\n".join(lines) + "\n"
 
 
-def write(text, path=REPORT):
+def write(text, path=None):
     try:
-        with open(path, "a") as handle:
+        with open(path or REPORT, "a") as handle:
             handle.write(f"--- {time.strftime('%Y-%m-%dT%H:%M:%S%z')}\n{text}")
     except OSError:
         pass
@@ -65,10 +66,9 @@ def write(text, path=REPORT):
 
 def main(argv=None):
     hook = (argv or sys.argv[1:])[0]
-    env = dict(os.environ, PS4=PS4)
     started = time.time()
     proc = subprocess.Popen(
-        [BASH, "-x", hook], env=env, stderr=subprocess.PIPE, text=True, errors="replace"
+        [BASH, "-c", TRACE, hook], stderr=subprocess.PIPE, text=True, errors="replace"
     )
     steps = []  # type: list
 
