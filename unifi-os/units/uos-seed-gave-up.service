@@ -1,6 +1,10 @@
 # Started by uos-seed-owner's OnFailure= once its retries are spent: print why
 # to the container's log, then stop the container with a nonzero exit, so a
 # harness sees an exited container in minutes rather than a 30-minute wait.
+#
+# The message goes straight to PID 1's stdout, the container's log pipe. Unit
+# output reaches `docker logs` only by journald forwarding it, and the exit
+# below stopped journald before it had (forge run 515: exit 70, no message).
 # `systemctl exit` sets the manager's exit code; in a container that is the
 # container's exit status.
 [Unit]
@@ -8,7 +12,5 @@ Description=Stop the container: the UOS owner seed gave up (test target)
 
 [Service]
 Type=oneshot
-StandardOutput=journal+console
-StandardError=journal+console
-ExecStart=/bin/sh -c 'echo "uos-seed-owner gave up: this console will never have an owner or API key. Its log:"; cat /var/log/uos-seed-owner.log; true'
+ExecStart=/bin/sh -c '{ echo "uos-seed-owner gave up: this console will never have an owner or API key. Its log:"; cat /var/log/uos-seed-owner.log; } > /proc/1/fd/1 2>&1; true'
 ExecStart=/usr/bin/systemctl exit 70
