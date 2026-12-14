@@ -707,3 +707,25 @@ def test_container_age_reads_pid_1s_start(tmp_path):
     (tmp_path / "1" / "stat").write_text("1 (systemd) " + " ".join(fields) + " 0 0\n")
     assert uos_owner.container_age(str(tmp_path)) == pytest.approx(600)
     assert uos_owner.container_age(str(tmp_path / "missing")) == 0.0
+
+
+def test_the_grace_a_fresh_key_needed_is_logged(httpserver, logged, nap):
+    for _ in range(2):
+        httpserver.expect_oneshot_request(KEY_PROBE, method="GET").respond_with_data(status=401)
+    httpserver.expect_request(KEY_PROBE, method="GET").respond_with_json(
+        {"meta": {"rc": "ok"}, "data": []}
+    )
+    ucore, _ = clients(httpserver)
+    uos_owner.key_check(ucore, "k", logged.append, sleep=nap.append, grace=5)
+    assert f"fresh API key accepted after {2 * uos_owner.POLL_SECONDS}s of refusals" in logged
+
+
+def test_network_link_time_reads_the_apps_own_line(tmp_path):
+    log = tmp_path / "server.log"
+    log.write_text(
+        "[2026-12-14T08:39:38,001Z] <launcher> INFO  startup - Startup complete\n"
+        "[2026-12-14T08:39:58,412Z] <WebSocketClient-AsyncIO-6> INFO  migration - "
+        "Finished migration to UniFi OS\n"
+    )
+    assert uos_owner.network_link_time(str(log)) == "2026-12-14T08:39:58,412Z"
+    assert uos_owner.network_link_time(str(tmp_path / "missing")) is None

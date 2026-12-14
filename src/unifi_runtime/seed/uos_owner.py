@@ -33,8 +33,14 @@ POLL_SECONDS = 5
 #: probe has linked itself to UniFi OS. Measured: forge run 485 (6.0.21), and
 #: provider acctest run 2981, where Network 10.6.109 on the upgrade variant
 #: linked ("migration to UniFi OS") 16s after a 1-minute grace ran out.
-#: Rejections of a fresh key count only after this many polls, ~5 min.
+#: Rejections of a fresh key count only after this many polls, ~5 min. A
+#: placeholder until enough seeded boots have logged their refusal time and
+#: the Network app's link time (network_link_time) to size it from.
 FRESH_KEY_GRACE = 60
+#: The Network app's own log on UniFi OS, and the line it writes once it has
+#: linked itself to the console; the fresh-key 401s last until then.
+NETWORK_LOG = "/data/unifi/logs/server.log"
+LINKED = "Finished migration to UniFi OS"
 #: A wait that has not finished says what it last saw this often, so a stalled
 #: seed is not silent (run 485: a retried seed logged nothing for 9 minutes).
 PROGRESS_EVERY = 12
@@ -241,12 +247,18 @@ def key_check(ucore, key, log, sleep=time.sleep, attempts=KEY_CHECK_ATTEMPTS, gr
     `grace` polls of 401/403 are tolerated first, for a key just minted.
     """
     code = None
+    refused = 0
     for attempt in range(attempts):
         if out_of_time():
             break
         code = ucore.api_key_status(key)
         if code == 200:
+            if refused:
+                # The measurement FRESH_KEY_GRACE is to be set from.
+                log(f"fresh API key accepted after {refused * POLL_SECONDS}s of refusals")
             return KEY_OK
+        if code in (401, 403):
+            refused += 1
         if code in (401, 403):
             if attempt >= grace:
                 log(f"API key rejected by the console (HTTP {code})")
@@ -262,6 +274,19 @@ def key_check(ucore, key, log, sleep=time.sleep, attempts=KEY_CHECK_ATTEMPTS, gr
         f"(last HTTP {code}) — the key probe never answered"
     )
     return KEY_NO_VERDICT
+
+
+def network_link_time(path=NETWORK_LOG):
+    """The timestamp of the Network app's "linked to UniFi OS" line, or None."""
+    try:
+        with open(path, errors="replace") as handle:
+            lines = [line for line in handle if LINKED in line]
+    except OSError:
+        return None
+    if not lines:
+        return None
+    stamp = lines[-1].split("]", 1)[0].lstrip("[").strip()
+    return stamp or None
 
 
 def publish_key(path, key):
@@ -343,7 +368,14 @@ def ensure_api_key(ucore, ulp, cfg, log, sleep=time.sleep):
 
 
 def run(
-    cfg, ucore=None, ulp=None, log=None, sleep=time.sleep, clock=time.monotonic, age=container_age
+    cfg,
+    ucore=None,
+    ulp=None,
+    log=None,
+    sleep=time.sleep,
+    clock=time.monotonic,
+    age=container_age,
+    link_time=network_link_time,
 ):
     global _deadline
     ucore = Ucore() if ucore is None else ucore
@@ -370,6 +402,7 @@ def run(
             "API key", ensure_api_key(ucore, ulp, cfg, log, sleep=sleep)
         ):
             return 1
+        log(f"Network linked to UniFi OS at {link_time() or 'an unlogged time'}")
         return 0
     finally:
         _deadline = None

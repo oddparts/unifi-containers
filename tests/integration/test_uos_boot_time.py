@@ -61,7 +61,7 @@ def test_healthy_inside_the_health_window(image, name, capsys):
     with capsys.disabled():
         print(f"\n{name}: healthy after {took}s (start period {window}s)")
         for line in phases.splitlines():
-            if " at +" in line or "answered" in line:
+            if any(mark in line for mark in (" at +", "answered", "linked to", "accepted after")):
                 print(f"  {line.strip()}")
     assert window, f"{image} declares no HEALTHCHECK start period"
     assert took + MARGIN <= window, (
