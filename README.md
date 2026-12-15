@@ -54,8 +54,9 @@ When the nightly updater moves `UOS_VERSION`, it reads the new installer's own
 dpkg status (over HTTP ranges, without downloading the installer) and pins that
 Network version with it. The build installs the pin through the product's own
 updater (`uos runnable install unifi`), the same OTA a real console performs.
-The Network version is on every UOS image as the OCI label
-`org.unifi-containers.network-version`, and at runtime in `stat/sysinfo`.
+The Network version is on every image, `unifi-network` and UOS alike, as the
+OCI label `org.unifi-containers.network-version`: the installed package's full
+dpkg version, e.g. `10.6.109-36013-1`. At runtime it is in `stat/sysinfo`.
 
 | Variant | Image tags |
 |---|---|

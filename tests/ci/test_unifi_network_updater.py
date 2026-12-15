@@ -73,6 +73,7 @@ DEB_API = b"""{"_embedded": {"firmware": [
 DOCKERFILE = """FROM ubuntu:20.04
 ARG PKGURL=https://dl.ui.com/unifi/10.0.162/unifi_sysvinit_all.deb
 ARG PKGSHA256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ARG NETWORK_VERSION=10.0.162-28215-1
 """
 
 README = """# unifi-containers
@@ -210,6 +211,8 @@ def offline(monkeypatch):
     monkeypatch.setattr(updater, "sha256_of_url", lambda url: hashed.append(url) or HASHED_SHA256)
     # Every version has a standalone .deb unless a test says otherwise.
     monkeypatch.setattr(updater, "url_exists", lambda url: "/11." not in url)
+    # The deb's control file, read over ranges in production.
+    monkeypatch.setattr(updater, "deb_version", lambda url: url.split("/")[-2] + "-40000-1")
     return hashed
 
 
@@ -294,3 +297,21 @@ def test_nothing_is_bumped_when_only_non_standalone_versions_are_newer(repo, off
 
     assert updater.bump(write=True, repo_root=repo) is None
     assert offline == []
+
+
+def test_bump_pins_the_debs_own_dpkg_version_for_the_label(repo, offline):
+    # The image labels it as org.unifi-containers.network-version, the key
+    # the UniFi OS images use, so a harness reads one key for every image.
+    updater.bump(write=True, repo_root=repo)
+    text = (repo / updater.DOCKERFILE).read_text()
+    assert "ARG NETWORK_VERSION=10.5.67-40000-1" in text
+
+
+def test_the_real_dockerfile_labels_its_network_version():
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[2] / updater.DOCKERFILE).read_text()
+    _, _, version = updater.read_pins(text)
+    netver = updater.NETVER_RE.search(text).group(1)
+    assert netver.startswith(version + "-")
+    assert 'org.unifi-containers.network-version="${NETWORK_VERSION}"' in text

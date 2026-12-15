@@ -14,8 +14,9 @@ from pathlib import Path
 import feedparser
 from packaging.version import Version
 
-from unifi_containers.download import fetch, sha256_of_url, url_exists
+from unifi_containers.download import fetch, open_ranged, sha256_of_url, url_exists
 from unifi_containers.pins import PKGURL_RE, VERSION_IN_URL_RE
+from unifi_containers.updaters.uos import control_field, deb_control
 
 FEED_URL = (
     "https://community.ui.com/rss/releases/UniFi-Network-Application/"
@@ -58,6 +59,9 @@ DOCKERFILE = "network/Dockerfile"
 README = "README.md"
 
 PKGSHA_RE = re.compile(r"^ARG PKGSHA256=(\S+)$", re.MULTILINE)
+#: The deb's full dpkg version, which the image labels as
+#: org.unifi-containers.network-version like the UniFi OS images do.
+NETVER_RE = re.compile(r"^ARG NETWORK_VERSION=(\S+)$", re.MULTILINE)
 README_ROW_RE = re.compile(
     r"^\| `ghcr\.io/oddparts/unifi-network` \| \S+ \| \[Release notes\]\([^)]*\) \|$",
     re.MULTILINE,
@@ -156,12 +160,25 @@ def read_pins(dockerfile_text: str):
     return url, sha_m.group(1), ver_m.group(1)
 
 
-def rewrite_dockerfile(text: str, url: str, sha256: str) -> str:
+def rewrite_dockerfile(text: str, url: str, sha256: str, network_version: str | None = None) -> str:
     text, n_url = PKGURL_RE.subn(f"ARG PKGURL={url}", text, count=1)
     text, n_sha = PKGSHA_RE.subn(f"ARG PKGSHA256={sha256}", text, count=1)
     if n_url != 1 or n_sha != 1:
         raise RuntimeError("failed to rewrite Dockerfile pins")
+    if network_version is not None:
+        text, n_ver = NETVER_RE.subn(f"ARG NETWORK_VERSION={network_version}", text, count=1)
+        if n_ver != 1:
+            raise RuntimeError("failed to rewrite the Dockerfile's NETWORK_VERSION")
     return text
+
+
+def deb_version(url: str, opener=open_ranged) -> str:
+    """The dpkg version a .deb declares, read from its control file over HTTP ranges."""
+    with opener(url) as deb:
+        version = control_field(deb_control(deb), "Version")
+    if not version:
+        raise RuntimeError(f"{url} declares no Version")
+    return version
 
 
 def rewrite_readme(text: str, version: str, link: str) -> str:
@@ -199,7 +216,8 @@ def bump(write=False, repo_root=Path(".")):
             continue
         sha = sha or sha256_of_url(url)
         if write:
-            dockerfile.write_text(rewrite_dockerfile(dockerfile.read_text(), url, sha))
+            text = dockerfile.read_text()
+            dockerfile.write_text(rewrite_dockerfile(text, url, sha, deb_version(url)))
             readme.write_text(
                 rewrite_readme(readme.read_text(), version, release_notes_link(version))
             )
@@ -219,5 +237,10 @@ def verify(repo_root=Path(".")):
     if not url_exists(url):
         print(f"FAIL: PKGURL not reachable: {url}", file=sys.stderr)
         return 1
-    print(f"ok: {version} {url} sha256={sha}")
+    netver = NETVER_RE.search((repo_root / DOCKERFILE).read_text())
+    if not netver or not re.fullmatch(rf"{re.escape(version)}-\d+-\d+", netver.group(1)):
+        found = netver.group(1) if netver else "nothing"
+        print(f"FAIL: NETWORK_VERSION is not a {version} dpkg version: {found}", file=sys.stderr)
+        return 1
+    print(f"ok: {version} {url} sha256={sha} network-version={netver.group(1)}")
     return 0

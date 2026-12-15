@@ -11,6 +11,11 @@ ARG DEBIAN_FRONTEND=noninteractive
 
 ARG PKGURL=https://dl.ui.com/unifi/10.6.109/unifi_sysvinit_all.deb
 ARG PKGSHA256=bbbd514b786c27bfc13c2e075e0ecd3b279dab12aa80077b4b351c3501662bf2
+# The deb's own dpkg version, the same value and format the UniFi OS images
+# carry as org.unifi-containers.network-version. Rewritten with the pins by
+# `unifi-containers bump-pins network`, which reads it from the deb's control
+# file; the build fails if the installed package disagrees.
+ARG NETWORK_VERSION=10.6.109-36013-1
 
 ARG VERSION=dev
 ARG REVISION=dev
@@ -24,6 +29,7 @@ LABEL org.opencontainers.image.source="https://github.com/oddparts/unifi-contain
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.licenses="MIT" \
+      org.unifi-containers.network-version="${NETWORK_VERSION}" \
       org.unifi-containers.interface='{"schema":1,"readiness":{"port":9099,"method":"GET","path":"/readyz","latched":false}}'
 
 # The only environment this image declares. The one runtime knob —
@@ -45,7 +51,8 @@ RUN set -ex \
  && groupadd -r unifi -g 999 \
  && useradd --no-log-init -r -u 999 -g 999 unifi \
  && chmod +rx /usr/local/bin/docker-build.sh \
- && /usr/local/bin/docker-build.sh "${PKGURL}" "${PKGSHA256}"
+ && /usr/local/bin/docker-build.sh "${PKGURL}" "${PKGSHA256}" \
+ && test "$(dpkg-query -W -f '${Version}' unifi)" = "${NETWORK_VERSION}"
 
 VOLUME ["/unifi", "/unifi/run"]
 
