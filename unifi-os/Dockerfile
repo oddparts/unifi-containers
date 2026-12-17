@@ -69,7 +69,8 @@ COPY src/unifi_runtime /usr/local/lib/unifi-containers/unifi_runtime
 # hooks pipe through systemd-cat, which has no journald to talk to here — so
 # they step aside for the install and come back after. The uuid vendorcheck
 # minted is removed: baked into the image it would become every container's
-# identity.
+# identity. Last, after the install that could have replaced it, unifi-core's
+# pre-start hook stops chowning files it already owns (unifi_runtime.corehook).
 ARG UOS_APP_VERSION
 LABEL org.unifi-containers.network-version="${UOS_APP_VERSION}"
 RUN set -e \
@@ -80,7 +81,8 @@ RUN set -e \
  && for f in /tmp/dpkg-hooks/*; do [ -e "$f" ] && mv "$f" /etc/dpkg/dpkg.cfg.d/; done \
  && rmdir /tmp/dpkg-hooks \
  && test "$(dpkg-query -W -f '${Version}' unifi)" = "${UOS_APP_VERSION}" \
- && rm -rf /data/uos/downloads /data/uos_uuid /data/unifi-core/logs/* /var/cache/apt/archives/*.deb
+ && rm -rf /data/uos/downloads /data/uos_uuid /data/unifi-core/logs/* /var/cache/apt/archives/*.deb \
+ && python3 -m unifi_runtime.corehook
 
 # Shipped disabled. Each is enabled either by its variant's Dockerfile or, on
 # this image, by the entrypoint when the matching UOS_* env flag is set.

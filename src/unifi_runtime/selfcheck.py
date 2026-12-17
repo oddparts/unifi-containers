@@ -31,6 +31,7 @@ MODULES = (
     "unifi_runtime.upgrade",
     "unifi_runtime.fixture",
     "unifi_runtime.timed_hook",
+    "unifi_runtime.corehook",
 )
 
 
