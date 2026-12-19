@@ -200,17 +200,19 @@ def _pin(variable: str, default: str | None) -> str | None:
     return None if value == "none" else value
 
 
-NETWORK_IMAGE = _pin("UNIFI_TEST_NETWORK_IMAGE", "ghcr.io/jamesbraid/unifi-network:10.4.57")
+NETWORK_IMAGE = _pin("UNIFI_TEST_NETWORK_IMAGE", "ghcr.io/oddparts/unifi-network:10.6.109")
 NETWORK_SIM_IMAGE = _pin(
-    "UNIFI_TEST_NETWORK_SIM_IMAGE", "ghcr.io/jamesbraid/unifi-network:10.4.57-sim"
+    "UNIFI_TEST_NETWORK_SIM_IMAGE", "ghcr.io/oddparts/unifi-network:10.6.109-sim"
 )
 NETWORK_SEEDED_IMAGE = _pin(
-    "UNIFI_TEST_NETWORK_SEEDED_IMAGE", "ghcr.io/jamesbraid/unifi-network:10.4.57-seeded"
+    "UNIFI_TEST_NETWORK_SEEDED_IMAGE", "ghcr.io/oddparts/unifi-network:10.6.109-seeded"
 )
-UOS_IMAGE = _pin("UNIFI_TEST_UOS_IMAGE", "ghcr.io/jamesbraid/unifi-os-server:5.1.21")
-UOS_SIM_IMAGE = _pin("UNIFI_TEST_UOS_SIM_IMAGE", "ghcr.io/jamesbraid/unifi-os-server:5.1.21-sim")
+UOS_IMAGE = _pin("UNIFI_TEST_UOS_IMAGE", "ghcr.io/oddparts/unifi-os-server:10.6.109-uos6.0.24")
+UOS_SIM_IMAGE = _pin(
+    "UNIFI_TEST_UOS_SIM_IMAGE", "ghcr.io/oddparts/unifi-os-server:10.6.109-uos6.0.24-sim"
+)
 UOS_SEEDED_IMAGE = _pin(
-    "UNIFI_TEST_UOS_SEEDED_IMAGE", "ghcr.io/jamesbraid/unifi-os-server:5.1.21-seeded"
+    "UNIFI_TEST_UOS_SEEDED_IMAGE", "ghcr.io/oddparts/unifi-os-server:10.6.109-uos6.0.24-seeded"
 )
 #: Only the Network 11 lane builds these, so there is no default to fall back to.
 UOS_UPGRADE_IMAGE = _pin("UNIFI_TEST_UOS_UPGRADE_IMAGE", None)
