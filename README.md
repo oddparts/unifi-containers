@@ -156,7 +156,7 @@ unifi-emu-herder --network <network> --devices devices/request.json \
 # or the emulator itself; the same models in the same order keep the same MACs
 docker run --rm --network <network> -v "$PWD/devices:/state" -e SIM_STATE_DIR=/state \
   -e SIM_MAC_BASE=02:27:22:e0:00:00 -e SIM_MODELS=U7PRO,USM8P,UXGENT \
-  ghcr.io/jamesbraid/unifi-emu:0.6.1 -inform http://<console>:8080/inform
+  ghcr.io/oddparts/unifi-emu:0.7.0 -inform http://<console>:8080/inform
 ```
 
 A resumed device informs the URL it was started with, not the build-time
