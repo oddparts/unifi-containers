@@ -1,0 +1,47 @@
+# Copy one unifi-network image into ghcr.io/oddparts/unifi-network byte for
+# byte, so consumers that pin it by digest can move off another namespace.
+# Run by hand on GitHub; refuses to move an existing tag.
+name: copy image
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "Source by digest, e.g. ghcr.io/jamesbraid/unifi-network@sha256:..."
+        required: true
+      tag:
+        description: "Tag to create in ghcr.io/oddparts/unifi-network"
+        required: true
+
+jobs:
+  copy:
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SOURCE: ${{ inputs.source }}
+      TARGET: ghcr.io/oddparts/unifi-network:${{ inputs.tag }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Install crane (pinned + sha256-verified)
+        run: |
+          set -euo pipefail
+          curl -fsSL -o crane.tgz https://github.com/google/go-containerregistry/releases/download/v0.20.2/go-containerregistry_Linux_x86_64.tar.gz
+          echo "c14340087103ba9dadf61d45acd20675490fd0ccbd56ac7901fc1b502137f44b  crane.tgz" | sha256sum -c
+          tar -xzf crane.tgz crane
+
+      - name: Copy, keeping the digest
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE" =~ ^ghcr\.io/[a-z0-9-]+/unifi-network@sha256:[0-9a-f]{64}$ ]] \
+            || { echo "source must be a unifi-network image by digest: $SOURCE"; exit 1; }
+          [[ "$TARGET" =~ ^ghcr\.io/oddparts/unifi-network:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] \
+            || { echo "bad tag: $TARGET"; exit 1; }
+          echo "$GH_TOKEN" | ./crane auth login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if existing=$(./crane digest "$TARGET" 2>/dev/null) && [ "$existing" != "${SOURCE#*@}" ]; then
+            echo "$TARGET already points at $existing; refusing to move it"; exit 1
+          fi
+          ./crane copy "$SOURCE" "$TARGET"
+          test "$(./crane digest "$TARGET")" = "${SOURCE#*@}"
+          echo "copied $SOURCE -> $TARGET"
