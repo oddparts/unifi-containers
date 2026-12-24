@@ -9,13 +9,13 @@ FROM ubuntu:24.04
 
 ARG DEBIAN_FRONTEND=noninteractive
 
-ARG PKGURL=https://dl.ui.com/unifi/10.6.109/unifi_sysvinit_all.deb
-ARG PKGSHA256=bbbd514b786c27bfc13c2e075e0ecd3b279dab12aa80077b4b351c3501662bf2
+ARG PKGURL=https://dl.ui.com/unifi/10.6.111/unifi_sysvinit_all.deb
+ARG PKGSHA256=7948541a8e12461d4cd06e804f63b61dcc05f1c2467b4a62a17b8bdb66ae0362
 # The deb's own dpkg version, the same value and format the UniFi OS images
 # carry as org.unifi-containers.network-version. Rewritten with the pins by
 # `unifi-containers bump-pins network`, which reads it from the deb's control
 # file; the build fails if the installed package disagrees.
-ARG NETWORK_VERSION=10.6.109-36013-1
+ARG NETWORK_VERSION=10.6.111-36015-1
 
 ARG VERSION=dev
 ARG REVISION=dev
