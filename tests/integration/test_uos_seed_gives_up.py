@@ -22,12 +22,11 @@ pytestmark = [
     pytest.mark.skipif(not testing.UOS_SEEDED_IMAGE, reason="no seeded image under test"),
 ]
 
-#: Every run fails at once, and retries come quickly, so the start limit is
-#: reached in well under a minute of seeding.
+#: Every run fails at once as out of time, the one failure that ends retries.
 ALWAYS_FAILS = (
     "[Service]\\n"
     "ExecStart=\\n"
-    'ExecStart=/bin/sh -c "echo forced-seed-failure >> /var/log/uos-seed-owner.log; exit 1"\\n'
+    'ExecStart=/bin/sh -c "echo forced-seed-failure >> /var/log/uos-seed-owner.log; exit 75"\\n'
     "RestartSec=2s\\n"
 )
 EXIT_CODE = 70

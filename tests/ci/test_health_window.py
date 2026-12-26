@@ -11,8 +11,6 @@ from unifi_runtime.seed import uos_owner
 
 SEEDED = Path(__file__).resolve().parents[2] / "unifi-os" / "seeded" / "Dockerfile"
 
-#: Before the seed starts it waits for unifi-core's first start to resolve.
-SEED_START_ALLOWANCE = 3 * 60
 MARGIN = 2 * 60
 
 
@@ -24,9 +22,9 @@ def start_period_seconds():
 
 
 def test_the_start_period_covers_the_seed_deadline_with_margin():
-    needed = SEED_START_ALLOWANCE + uos_owner.SEED_DEADLINE_SECONDS + MARGIN
+    # The deadline counts from container start, as the start period does.
+    needed = uos_owner.SEED_DEADLINE_SECONDS + MARGIN
     assert start_period_seconds() >= needed, (
         f"seeded start period {start_period_seconds()}s is shorter than the seed's "
-        f"{uos_owner.SEED_DEADLINE_SECONDS}s deadline plus {SEED_START_ALLOWANCE}s to start "
-        f"and {MARGIN}s margin ({needed}s)"
+        f"{uos_owner.SEED_DEADLINE_SECONDS}s deadline plus {MARGIN}s margin ({needed}s)"
     )

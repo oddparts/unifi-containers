@@ -1,4 +1,4 @@
-# Started by uos-seed-owner's OnFailure= once its retries are spent: say why in
+# Started by uos-seed-owner's OnFailure= once the seed is out of time: say why in
 # the container's log, then stop the container with a nonzero exit, so a
 # harness sees an exited container in minutes rather than a 30-minute wait.
 #

@@ -47,10 +47,9 @@ RUN systemctl enable uos-seed-owner.service
 # container unhealthy while the seed is still working and testcontainers stops
 # waiting (ubitofu run 2197: 10m was too short on a loaded forge builder). The
 # arithmetic, so it can be re-checked when either side moves:
-#   the seed starts once unifi-core's first start resolves:  <= ~3m
-#   the seed's own overall deadline (SEED_DEADLINE_SECONDS):    25m
-#   margin:                                                      2m
-#   start period:                                                30m
+#   the seed's deadline, from container start (SEED_DEADLINE_SECONDS): 28m
+#   margin for the key to land and the next probe to pass:            2m
+#   start period:                                                      30m
 # Healthy is still reported the moment the probe passes. A healthy boot on a
 # forge builder takes about 2m (measured, CI run 409), so the long window only
 # matters when something is slow or broken. tests/ci/test_health_window.py

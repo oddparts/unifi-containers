@@ -685,8 +685,7 @@ def test_an_already_set_up_console_still_counts_as_answering():
 
 
 def test_the_deadline_counts_from_container_start(tmp_path, logged):
-    # A retry past the deadline gives up at once instead of starting a fresh
-    # 25 minutes the health window does not have.
+    # A retry past the deadline gives up at once, and says so with GAVE_UP.
     cfg = uos_owner.config_from_env({})
     code = uos_owner.run(
         cfg,
@@ -695,7 +694,7 @@ def test_the_deadline_counts_from_container_start(tmp_path, logged):
         log=logged.append,
         age=lambda: uos_owner.SEED_DEADLINE_SECONDS + 1,
     )
-    assert code == 1
+    assert code == uos_owner.GAVE_UP
     assert any(line.startswith("out of time") for line in logged)
 
 
@@ -733,4 +732,27 @@ def test_network_link_time_reads_the_apps_own_line(tmp_path):
     log.write_text("[2026-12-14T08:39:38,001Z] <launcher> INFO  startup - Startup complete\n")
     assert "no 'Finished migration to UniFi OS' line yet" in uos_owner.network_link_time(
         (str(log),)
+    )
+
+
+class _Silent:
+    """A unifi-core that never answers /api/system."""
+
+    base_url = "https://127.0.0.1"
+
+    def system(self):
+        return Response(0, b"")
+
+
+@pytest.mark.parametrize("late,code", [(False, 1), (True, uos_owner.GAVE_UP)])
+def test_only_a_seed_out_of_time_gives_up(monkeypatch, logged, nap, late, code):
+    # go-unifi run 3406: a slow host needs the whole window, so a failure
+    # inside it is retried and only running out of time stops the container.
+    monkeypatch.setattr(uos_owner, "out_of_time", lambda clock=None: late)
+    cfg = uos_owner.config_from_env({})
+    assert (
+        uos_owner.run(
+            cfg, ucore=_Silent(), ulp=object(), log=logged.append, sleep=nap.append, age=lambda: 0
+        )
+        == code
     )

@@ -59,8 +59,12 @@ SETUP_WAIT_ATTEMPTS = 120
 #: Docker declared the container unhealthy while the seed was still going
 #: (ubitofu run 2197). One deadline that every loop honours makes the worst
 #: case a single number, which unifi-os/seeded/Dockerfile's start period is
-#: sized against.
-SEED_DEADLINE_SECONDS = 25 * 60
+#: sized against. It counts from container start and ends just inside that
+#: start period, so the seed gives up no sooner than the window does.
+SEED_DEADLINE_SECONDS = 28 * 60
+#: Exit status of a seed that is out of time: the unit stops retrying on it
+#: and stops the container. Any other failure is retried.
+GAVE_UP = 75
 
 #: Set by run(); None when a function is called on its own (as the tests do).
 _deadline = None
@@ -396,15 +400,17 @@ def run(
     try:
         if remaining <= 0:
             log(f"out of time: the container is past the seed's {SEED_DEADLINE_SECONDS}s deadline")
-            return 1
-        if not phase("waiting for unifi-core", wait_for_api(ucore, log, sleep=sleep)):
-            return 1
-        if not phase("owner", ensure_owner(ucore, ulp, cfg, log, sleep=sleep)):
-            return 1
-        if cfg.seed_api_key and not phase(
-            "API key", ensure_api_key(ucore, ulp, cfg, log, sleep=sleep)
-        ):
-            return 1
+            return GAVE_UP
+        ok = (
+            phase("waiting for unifi-core", wait_for_api(ucore, log, sleep=sleep))
+            and phase("owner", ensure_owner(ucore, ulp, cfg, log, sleep=sleep))
+            and (
+                not cfg.seed_api_key
+                or phase("API key", ensure_api_key(ucore, ulp, cfg, log, sleep=sleep))
+            )
+        )
+        if not ok:
+            return GAVE_UP if out_of_time() else 1
         log(f"Network linked to UniFi OS: {link_time()}")
         return 0
     finally:
