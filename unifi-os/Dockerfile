@@ -69,7 +69,8 @@ COPY src/unifi_runtime /usr/local/lib/unifi-containers/unifi_runtime
 # hooks pipe through systemd-cat, which has no journald to talk to here — so
 # they step aside for the install and come back after. The uuid vendorcheck
 # minted is removed: baked into the image it would become every container's
-# identity. Last, after the install that could have replaced it, unifi-core's
+# identity. A failed install prints the tool's debug log: the update server's
+# answer. Last, after the install that could have replaced it, unifi-core's
 # pre-start hook stops chowning files it already owns (unifi_runtime.corehook).
 ARG UOS_APP_VERSION
 LABEL org.unifi-containers.network-version="${UOS_APP_VERSION}"
@@ -77,7 +78,8 @@ RUN set -e \
  && python3 -m unifi_runtime.vendorcheck \
  && mkdir -p /data/uos/tmp /data/unifi-core/config /data/unifi-core/logs /tmp/dpkg-hooks \
  && for f in /etc/dpkg/dpkg.cfg.d/*; do grep -q systemd-cat "$f" && mv "$f" /tmp/dpkg-hooks/ || true; done \
- && uos runnable install unifi --version "${UOS_APP_VERSION}" \
+ && { uos runnable install unifi --version "${UOS_APP_VERSION}" \
+      || { cat /data/unifi-core/logs/uos.log*; false; }; } \
  && for f in /tmp/dpkg-hooks/*; do [ -e "$f" ] && mv "$f" /etc/dpkg/dpkg.cfg.d/; done \
  && rmdir /tmp/dpkg-hooks \
  && test "$(dpkg-query -W -f '${Version}' unifi)" = "${UOS_APP_VERSION}" \

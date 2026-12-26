@@ -34,7 +34,8 @@ RUN set -e \
  && python3 -m unifi_runtime.vendorcheck \
  && mkdir -p /data/uos/tmp /data/unifi-core/config /data/unifi-core/logs /tmp/dpkg-hooks \
  && for f in /etc/dpkg/dpkg.cfg.d/*; do grep -q systemd-cat "$f" && mv "$f" /tmp/dpkg-hooks/ || true; done \
- && uos runnable install unifi --version "${UPGRADE_APP_VERSION}" --download-only \
+ && { uos runnable install unifi --version "${UPGRADE_APP_VERSION}" --download-only \
+      || { cat /data/unifi-core/logs/uos.log*; false; }; } \
  && for f in /tmp/dpkg-hooks/*; do [ -e "$f" ] && mv "$f" /etc/dpkg/dpkg.cfg.d/; done \
  && rmdir /tmp/dpkg-hooks \
  && mkdir -p /usr/local/share/unifi-containers/upgrade \
