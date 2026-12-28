@@ -62,7 +62,8 @@ COPY src/unifi_runtime /usr/local/lib/unifi-containers/unifi_runtime
 # same OTA a real console performs (uid-agent queries the firmware API for
 # platform uos-deb13-<arch> on UniFi OS 6). The network10 lane pins what the
 # installer bundles, so there this only proves the pin; the network11 lane pins
-# a chosen Network 11 and this is where it gets installed. Three
+# a chosen Network 11 and passes its deb as UOS_APP_URL, because the updater
+# offers this console no 11.x by version. Three
 # accommodations for running it in a build step instead of a booted system:
 # vendorcheck writes the identity stamps the tooling reads (and proves them),
 # the /data dirs the agent expects don't exist yet, and the vendor's dpkg
@@ -73,12 +74,15 @@ COPY src/unifi_runtime /usr/local/lib/unifi-containers/unifi_runtime
 # answer. Last, after the install that could have replaced it, unifi-core's
 # pre-start hook stops chowning files it already owns (unifi_runtime.corehook).
 ARG UOS_APP_VERSION
+ARG UOS_APP_URL=
 LABEL org.unifi-containers.network-version="${UOS_APP_VERSION}"
 RUN set -e \
  && python3 -m unifi_runtime.vendorcheck \
  && mkdir -p /data/uos/tmp /data/unifi-core/config /data/unifi-core/logs /tmp/dpkg-hooks \
  && for f in /etc/dpkg/dpkg.cfg.d/*; do grep -q systemd-cat "$f" && mv "$f" /tmp/dpkg-hooks/ || true; done \
- && { uos runnable install unifi --version "${UOS_APP_VERSION}" \
+ && if [ -n "${UOS_APP_URL}" ]; then set -- --direct-url "${UOS_APP_URL}"; \
+    else set -- --version "${UOS_APP_VERSION}"; fi \
+ && { uos runnable install unifi "$@" \
       || { cat /data/unifi-core/logs/uos.log*; false; }; } \
  && for f in /tmp/dpkg-hooks/*; do [ -e "$f" ] && mv "$f" /etc/dpkg/dpkg.cfg.d/; done \
  && rmdir /tmp/dpkg-hooks \

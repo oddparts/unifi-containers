@@ -88,7 +88,7 @@ class AppRelease:
 
 
 def parse_app_release(payload: bytes, platforms, channel: str = "release") -> AppRelease:
-    """The `channel` release of Network on `platforms`, which must agree."""
+    """The `channel` release of Network on `platforms`, which must be one file."""
     fw = json.loads(payload)["_embedded"]["firmware"]
     found = []
     for platform in platforms:
@@ -103,6 +103,9 @@ def parse_app_release(payload: bytes, platforms, channel: str = "release") -> Ap
     versions = sorted({f["version"].lstrip("v") for f in found})
     if len(versions) != 1:
         raise RuntimeError(f"{'/'.join(platforms)} versions disagree: {versions}")
+    # The lane pins one deb URL for both arches.
+    if len({f["sha256_checksum"] for f in found}) != 1:
+        raise RuntimeError(f"{'/'.join(platforms)} publish different files of {versions[0]}")
     return AppRelease(
         version=versions[0],
         url=found[0]["_links"]["data"]["href"],
@@ -278,6 +281,7 @@ def bump_network11_app(write=False, repo_root=Path(".")):
         return None
     if write:
         text = _sub_pin(pins_path.read_text(), "UOS_APP_VERSION", latest.version)
+        text = _sub_pin(text, "UOS_APP_URL", latest.url)
         pins_path.write_text(_sub_pin(text, TRIAGED_KEY, latest.version))
     return latest.version
 
@@ -334,6 +338,15 @@ def verify(repo_root=Path("."), pins_file=PINS):
         if (app or key == "UOS_APP_VERSION") and not re.fullmatch(r"\d+\.\d+\.\d+-\d+-\d+", app):
             print(
                 f"FAIL: {key} in {pins_file} is not a full dpkg version: {app!r}", file=sys.stderr
+            )
+            return 1
+    if pins_file == NETWORK11_PINS:
+        app_url = pins.get("UOS_APP_URL", "")
+        if f"-{pins['UOS_APP_VERSION']}-" not in app_url or not url_exists(app_url):
+            print(
+                f"FAIL: UOS_APP_URL in {pins_file} is not a reachable deb of "
+                f"{pins['UOS_APP_VERSION']}: {app_url!r}",
+                file=sys.stderr,
             )
             return 1
     print(f"ok: {pins_file}: {pins['UOS_VERSION']} app {pins['UOS_APP_VERSION']}")

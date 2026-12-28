@@ -17,10 +17,13 @@
 # Build against a seeded image whose app is the version to upgrade FROM:
 #   docker build --build-arg BASE_IMAGE=unifi-os-server:6.0.21-app10-seeded \
 #     --build-arg UPGRADE_APP_VERSION=11.0.104-37279-1 unifi-os/upgrade/
+# Add --build-arg UPGRADE_APP_URL=<deb> for a release the updater does not offer
+# by version.
 ARG BASE_IMAGE=ghcr.io/oddparts/unifi-os-server:network11-seeded
 FROM ${BASE_IMAGE}
 
 ARG UPGRADE_APP_VERSION
+ARG UPGRADE_APP_URL=
 LABEL org.unifi-containers.upgrade-network-version="${UPGRADE_APP_VERSION}"
 
 # What a harness may rely on in this variant: the org.unifi-containers.interface
@@ -34,7 +37,9 @@ RUN set -e \
  && python3 -m unifi_runtime.vendorcheck \
  && mkdir -p /data/uos/tmp /data/unifi-core/config /data/unifi-core/logs /tmp/dpkg-hooks \
  && for f in /etc/dpkg/dpkg.cfg.d/*; do grep -q systemd-cat "$f" && mv "$f" /tmp/dpkg-hooks/ || true; done \
- && { uos runnable install unifi --version "${UPGRADE_APP_VERSION}" --download-only \
+ && if [ -n "${UPGRADE_APP_URL}" ]; then set -- --direct-url "${UPGRADE_APP_URL}"; \
+    else set -- --version "${UPGRADE_APP_VERSION}"; fi \
+ && { uos runnable install unifi "$@" --download-only \
       || { cat /data/unifi-core/logs/uos.log*; false; }; } \
  && for f in /tmp/dpkg-hooks/*; do [ -e "$f" ] && mv "$f" /etc/dpkg/dpkg.cfg.d/; done \
  && rmdir /tmp/dpkg-hooks \

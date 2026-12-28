@@ -78,13 +78,11 @@ opens a PR moving the lane's Network pin, with the release date and the
 package's dependencies in the body. That PR never merges or tags itself: a new
 Network version is a deliberate move.
 
-The lane can only build what the product's own updater offers a console, and
-that is not always what the firmware API lists. As of 2026-12-26 the updater
-offers a UniFi OS Server 6.0.24 console Network 10.6.111 (a uos-deb13 build)
-and no Network 11 at all, though the firmware API lists 11.1.65 as a release.
-Until it offers Network 11 again, or a newer UniFi OS Server ships, the lane
-stays on its published `11.1.61-uos6.0.24` images. The tracker's PR passes CI
-again once a build can install its pin.
+The product's updater does not offer a UniFi OS Server 6.0.24 console any
+Network 11 by version (seen 2026-12-28), although the public firmware API lists
+it as a release. So this lane pins the release's deb as `UOS_APP_URL` beside the
+version, and the build hands it to the updater with `--direct-url`. The tracker
+moves both.
 
 | Variant | Image tags | What it is |
 |---|---|---|

@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import tarfile
 import zipfile
 
@@ -203,6 +204,24 @@ def test_parse_app_release_rejects_a_platform_disagreement():
         updater.parse_app_release(torn, updater.NETWORK11_PLATFORMS)
 
 
+def test_parse_app_release_rejects_a_per_arch_deb():
+    payload = json.loads(APP_PAYLOAD)
+    payload["_embedded"]["firmware"][-1]["sha256_checksum"] = "c" * 64
+    with pytest.raises(RuntimeError, match="different files"):
+        updater.parse_app_release(json.dumps(payload).encode(), updater.NETWORK11_PLATFORMS)
+
+
+def test_verify_refuses_a_network11_pin_whose_url_is_another_release(tmp_path, monkeypatch):
+    monkeypatch.setattr(updater, "url_exists", lambda url: True)
+    pins = open(updater.NETWORK11_PINS).read()
+    (tmp_path / "unifi-os").mkdir()
+    path = tmp_path / updater.NETWORK11_PINS
+    path.write_text(pins)
+    assert updater.verify(tmp_path, updater.NETWORK11_PINS) == 0
+    path.write_text(re.sub(r"(?m)^UOS_APP_VERSION=.*$", "UOS_APP_VERSION=11.9.9-1-1", pins))
+    assert updater.verify(tmp_path, updater.NETWORK11_PINS) == 1
+
+
 def test_app_version_moved():
     assert not updater.app_version_moved("10.6.101-35991-1", "10.6.101-35991-1")
     assert updater.app_version_moved("10.5.67-35187-1", "10.6.101-35991-1")
@@ -325,6 +344,7 @@ def test_the_network10_lane_does_not_track_a_network_channel(tmp_path, monkeypat
 
 NETWORK11_PINS = """UOS_VERSION=6.0.21
 UOS_APP_VERSION=11.0.104-37279-1
+UOS_APP_URL=https://x/old.deb
 UOS_APP_TRIAGED={triaged}
 UOS_UPGRADE_FROM_APP_VERSION=10.6.109-36013-1
 """
@@ -355,6 +375,7 @@ def test_a_newer_release_moves_the_pin_and_the_triaged_mark(tmp_path, monkeypatc
     pins = pinfile.env_values((repo / "unifi-os" / "pins-network11.env").read_text())
     assert pins["UOS_APP_VERSION"] == "11.1.61-38169-1"
     assert pins["UOS_APP_TRIAGED"] == "11.1.61-38169-1"
+    assert pins["UOS_APP_URL"] == "https://x/amd.deb"
     # the base it runs on is a separate, deliberate decision
     assert pins["UOS_VERSION"] == "6.0.21"
 

@@ -81,18 +81,20 @@ jobs:
         run: |
           set -euo pipefail
           . ./unifi-os/pins-network11.env
-          build_base() {   # build_base <tag> <app version>
+          build_base() {   # build_base <tag> <app version> [app deb URL]
             docker build -f unifi-os/Dockerfile \
               --build-arg UOS_VERSION="${{ steps.ver.outputs.build }}" \
               --build-arg UOS_APP_VERSION="$2" \
+              --build-arg UOS_APP_URL="${3:-}" \
               --build-arg REVISION="${GITHUB_SHA}" -t "$1" .
           }
-          build_base uos:base "$UOS_APP_VERSION"
+          build_base uos:base "$UOS_APP_VERSION" "$UOS_APP_URL"
           docker build --build-arg BASE_IMAGE=uos:base -t uos:seeded unifi-os/seeded/
           build_base uos:upgrade-from "$UOS_UPGRADE_FROM_APP_VERSION"
           docker build --build-arg BASE_IMAGE=uos:upgrade-from -t uos:upgrade-from-seeded unifi-os/seeded/
           docker build --build-arg BASE_IMAGE=uos:upgrade-from-seeded \
-            --build-arg UPGRADE_APP_VERSION="$UOS_APP_VERSION" -t uos:upgrade unifi-os/upgrade/
+            --build-arg UPGRADE_APP_VERSION="$UOS_APP_VERSION" \
+            --build-arg UPGRADE_APP_URL="$UOS_APP_URL" -t uos:upgrade unifi-os/upgrade/
 
       # Each migrated variant is a booted upgrade: seed the fixture on the old
       # app, upgrade in place, stop cleanly, snapshot. make-migrated fails on
