@@ -1,0 +1,106 @@
+package testkit
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// SharedEnv, when set, makes Shared.Controller hand out one controller per
+// Shared, with a fresh site per test, in place of a fresh container.
+const SharedEnv = "UNIFI_TEST_SHARED_CONTROLLER"
+
+// SiteProvisioner creates sites with the caller's own API client.
+type SiteProvisioner interface {
+	// CreateSite creates an empty site and returns its short name, which the
+	// API addresses, and a func that deletes it. It returns only once the new
+	// site answers requests.
+	CreateSite(ctx context.Context, c *Controller, desc string) (site string, remove func(context.Context) error, err error)
+}
+
+// Shared hands out controllers for one image. Declare one per test package.
+//
+// Site isolation holds only for state that lives in a site: settings, networks,
+// firewall objects, DNS records. A test that touches controller-wide state
+// (admins, the super site, site management, device adoption) uses Private.
+type Shared struct {
+	Options Options
+	Sites   SiteProvisioner
+
+	once sync.Once
+	c    *Controller
+	err  error
+
+	mu  sync.Mutex
+	seq int
+
+	run func(context.Context, Options) (*Controller, error) // tests replace it
+}
+
+// Private boots a controller of the test's own, whatever SharedEnv says.
+func (s *Shared) Private(ctx context.Context, t testing.TB) *Controller {
+	t.Helper()
+	return Start(ctx, t, s.Options)
+}
+
+// Controller returns a controller for the test. With SharedEnv unset it is
+// Private. Otherwise it is the shared one with Site set to a site of the test's
+// own, removed when the test ends.
+func (s *Shared) Controller(ctx context.Context, t testing.TB) *Controller {
+	t.Helper()
+	if os.Getenv(SharedEnv) == "" {
+		return s.Private(ctx, t)
+	}
+	if s.Sites == nil {
+		t.Fatalf("testkit: %s is set but Shared.Sites is nil", SharedEnv)
+	}
+	// Only the reaper removes a shared controller, when the test binary exits.
+	if strings.EqualFold(os.Getenv("TESTCONTAINERS_RYUK_DISABLED"), "true") {
+		t.Fatalf("testkit: %s needs ryuk, but TESTCONTAINERS_RYUK_DISABLED=true", SharedEnv)
+	}
+	if s.run == nil {
+		skipWithoutDocker(ctx, t)
+	}
+	s.once.Do(func() {
+		run := s.run
+		if run == nil {
+			run = Run
+		}
+		opts := s.Options
+		// Outlives the test that triggered it, so it cannot log through t.
+		boot, cancel := context.WithTimeout(context.Background(), UOSBoot)
+		defer cancel()
+		s.c, s.err = run(boot, opts)
+	})
+	// A failed boot is not retried: it would fail the same way again.
+	if s.err != nil {
+		t.Fatalf("testkit: shared controller: %v", s.err)
+	}
+
+	s.mu.Lock()
+	s.seq++
+	desc := fmt.Sprintf("test-%d-%d", os.Getpid(), s.seq)
+	s.mu.Unlock()
+
+	name, remove, err := s.Sites.CreateSite(ctx, s.c, desc)
+	if err != nil {
+		t.Fatalf("testkit: create site %s: %v", desc, err)
+	}
+	t.Cleanup(func() {
+		// Not ctx: it may already be cancelled, and a site left behind reads
+		// as leakage to the next test.
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if err := remove(ctx); err != nil {
+			t.Errorf("testkit: delete site %s: %v", name, err)
+		}
+	})
+	site := *s.c
+	site.Site = name
+	site.network = nil // Terminate on a test's copy must not remove the shared one
+	return &site
+}

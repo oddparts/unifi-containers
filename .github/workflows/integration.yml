@@ -71,6 +71,20 @@ jobs:
           CI: "true"
         run: uv run -p 3.13 --extra test pytest tests/integration -m integration -k uos
 
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: testkit/go.mod
+          cache-dependency-path: testkit/go.sum
+
+      - name: Go harness boots the same images from their labels
+        working-directory: testkit
+        env:
+          UNIFI_TEST_UOS_IMAGE: unifi-os-server:ci
+          UNIFI_TEST_UOS_SIM_IMAGE: unifi-os-server:ci-sim
+          UNIFI_TEST_UOS_SEEDED_IMAGE: unifi-os-server:ci-seeded
+          UNIFI_TEST_REQUIRE: "true"
+        run: go test -tags live -run TestLive -count=1 -v -timeout 90m ./...
+
       - name: Leave the guest clean
         if: always()
         run: docker image rm -f unifi-os-server:ci unifi-os-server:ci-sim unifi-os-server:ci-seeded uos-base:local || true
@@ -118,6 +132,19 @@ jobs:
           CI: "true"
         run: uv run -p 3.13 --extra test pytest tests/integration/test_uos_boot_time.py -m integration -s
 
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: testkit/go.mod
+          cache-dependency-path: testkit/go.sum
+
+      - name: Go harness boots the same images from their labels
+        working-directory: testkit
+        env:
+          UNIFI_TEST_UOS_SEEDED_IMAGE: uos-network11:seeded
+          UNIFI_TEST_UOS_UPGRADE_IMAGE: uos-network11:upgrade
+          UNIFI_TEST_REQUIRE: "true"
+        run: go test -tags live -run TestLive -count=1 -v -timeout 90m ./...
+
       - name: Leave the guest clean
         if: always()
         run: |
@@ -158,6 +185,19 @@ jobs:
           UNIFI_TEST_NETWORK_SIM_IMAGE: unifi-network:ci-sim
           CI: "true"
         run: uv run -p 3.13 --extra test pytest tests/integration -m integration -k "network and not seeded"
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: testkit/go.mod
+          cache-dependency-path: testkit/go.sum
+
+      - name: Go harness boots the same images from their labels
+        working-directory: testkit
+        env:
+          UNIFI_TEST_NETWORK_IMAGE: unifi-network:ci
+          UNIFI_TEST_NETWORK_SIM_IMAGE: unifi-network:ci-sim
+          UNIFI_TEST_REQUIRE: "true"
+        run: go test -tags live -run TestLive -count=1 -v -timeout 90m ./...
 
       - name: Leave the guest clean
         if: always()

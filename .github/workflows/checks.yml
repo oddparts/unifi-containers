@@ -51,3 +51,19 @@ jobs:
       # SELECTED, against the external channel authorities.
       - name: Verify pins
         run: uv run -p 3.13 unifi-containers verify-pins
+
+  testkit:
+    if: github.server_url != 'https://github.com'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: testkit/go.mod
+          cache-dependency-path: testkit/go.sum
+      - name: Format, vet and test
+        working-directory: testkit
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
+          go vet -tags live ./...
+          go test -race ./...

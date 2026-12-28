@@ -535,6 +535,31 @@ CI holds every Dockerfile's label to it and to the schema. The rules match the
 runtime label's: fields may be added within a version, so ignore keys you
 don't know; a breaking change bumps `schema`.
 
+## Go: testkit
+
+`oddparts.dev/unifi-containers/testkit` boots any of these images with
+testcontainers. It reads how to run and reach the controller from the image's
+labels, waits for `/readyz`, and hands back the URL, credentials, API key and
+inform URL.
+
+```go
+c := testkit.Start(ctx, t, testkit.Options{Image: ref})  // cleaned up with t
+c, err := testkit.Run(ctx, testkit.Options{Image: ref})  // for TestMain; call c.Terminate
+```
+
+Pass refs pinned by digest; [`pins.json`](pins.json) lists the current ones and
+is refreshed nightly by `unifi-containers update pins`. Size a test's context as
+`testkit.StandaloneBoot` or `testkit.UOSBoot` plus the test's own work.
+
+| Setting | Effect |
+|---|---|
+| `UNIFI_TEST_REGISTRY_MIRROR` | pull from this registry (and path prefix) instead of the one in the ref |
+| `UNIFI_TEST_SHARED_CONTROLLER` | `testkit.Shared` boots one controller and gives each test its own site, made by your `SiteProvisioner` |
+| `UNIFI_TEST_REQUIRE` | fail instead of skipping when docker is unreachable |
+| `UNIFI_TEST_KEEP` | leave containers and networks running; also set `TESTCONTAINERS_RYUK_DISABLED=true`, or testcontainers' reaper removes them when the test binary exits |
+
+The module is versioned by `testkit/vX.Y.Z` git tags.
+
 ## Attribution and licensing
 
 - The `network/` entrypoint and healthchecks are written against Ubiquiti's

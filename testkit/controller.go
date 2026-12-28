@@ -1,0 +1,456 @@
+package testkit
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/netip"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/moby/moby/api/types/container"
+	"github.com/testcontainers/testcontainers-go"
+	tcexec "github.com/testcontainers/testcontainers-go/exec"
+	"github.com/testcontainers/testcontainers-go/network"
+)
+
+// informPort is the controller's device inform port. It is never published:
+// devices are containers on the controller's own network.
+const informPort = 8080
+
+// Options says what to boot.
+type Options struct {
+	// Image is the ref to boot, required. Pin it by digest: the tags slide.
+	Image string
+	Env   map[string]string
+	// Logf receives progress and failure diagnostics; nil means log.Printf.
+	Logf func(format string, args ...any)
+}
+
+// Controller is a running, ready controller.
+type Controller struct {
+	// Image is the ref that was booted, after Mirror.
+	Image string
+	// BaseURL is the Network API. On a UniFi OS console it includes the
+	// /proxy/network prefix and RootURL is the console, where SSO login lives.
+	BaseURL, RootURL   string
+	Username, Password string
+	// APIKey is the console's minted X-API-KEY, empty when the image mints none.
+	APIKey string
+	Site   string
+	// IP is the controller's address on Network, the docker network device
+	// containers join; InformURL is where they inform.
+	IP, Network, InformURL string
+	Interface              Interface
+	// Labels are all of the image's OCI labels.
+	Labels    map[string]string
+	Container testcontainers.Container
+
+	spec    spec
+	opts    Options
+	network *testcontainers.DockerNetwork
+}
+
+func (o Options) logf(format string, args ...any) {
+	if o.Logf != nil {
+		o.Logf(format, args...)
+		return
+	}
+	log.Printf(format, args...)
+}
+
+// Run boots the image on a docker network of its own and returns once its
+// readiness endpoint answers. The caller must Terminate the result. With
+// UNIFI_TEST_KEEP set, Terminate and failure cleanup leave everything in place;
+// testcontainers' reaper still removes it unless TESTCONTAINERS_RYUK_DISABLED=true.
+func Run(ctx context.Context, opts Options) (_ *Controller, err error) {
+	if opts.Image == "" {
+		return nil, errors.New("testkit: Options.Image is required")
+	}
+	ref := Mirror(opts.Image)
+	opts.logf("controller image: %s", ref)
+
+	img, err := pullAndInspect(ctx, ref)
+	if err != nil {
+		return nil, fmt.Errorf("testkit: image %s: %w", ref, err)
+	}
+	s, err := specFor(img)
+	if err != nil {
+		return nil, fmt.Errorf("testkit: image %s: %w", ref, err)
+	}
+
+	c := &Controller{Image: ref, Site: "default", Interface: s.iface, Labels: img.labels, spec: s, opts: opts}
+	defer func() {
+		if err != nil {
+			cleanup, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			c.diagnose(cleanup)
+			if terr := c.Terminate(cleanup); terr != nil {
+				opts.logf("cleanup: %v", terr)
+			}
+		}
+	}()
+
+	c.network, err = retryDocker(ctx, opts, "network", func() (*testcontainers.DockerNetwork, error) {
+		return network.New(ctx)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("testkit: create network: %w", err)
+	}
+	c.Network = c.network.Name
+
+	req := request(ref, c.Network, opts.Env, s)
+	c.Container, err = retryDocker(ctx, opts, "container", func() (testcontainers.Container, error) {
+		got, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{ContainerRequest: req})
+		if err != nil && got != nil {
+			// Docker made it but its setup failed, most often in the reaper.
+			rm, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			if terr := got.Terminate(rm); terr != nil {
+				opts.logf("remove half-created container: %v", terr)
+			}
+			got = nil
+		}
+		return got, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("testkit: create container: %w", err)
+	}
+	// A failed start is a boot failure, which a retry would only repeat.
+	if err = c.Container.Start(ctx); err != nil {
+		return nil, fmt.Errorf("testkit: start container: %w", err)
+	}
+	if err = c.Refresh(ctx); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func request(ref, networkName string, env map[string]string, s spec) testcontainers.ContainerRequest {
+	ports := []string{s.apiPort, fmt.Sprintf("%d/tcp", s.iface.Readiness.Port)}
+	req := testcontainers.ContainerRequest{
+		Image:        ref,
+		Env:          env,
+		ExposedPorts: ports,
+		// Exactly one network, so the container has one address to advertise.
+		Networks:           []string{networkName},
+		HostConfigModifier: s.runtime.apply,
+	}
+	if s.runtime != nil && s.runtime.StopSignal != "" {
+		req.ConfigModifier = func(cfg *container.Config) { cfg.StopSignal = s.runtime.StopSignal }
+	}
+	return req
+}
+
+// Refresh waits for readiness and re-reads what a restart or an upgrade can
+// change: published ports, the address and the API key.
+func (c *Controller) Refresh(ctx context.Context) error {
+	host, err := c.Container.Host(ctx)
+	if err != nil {
+		return fmt.Errorf("testkit: container host: %w", err)
+	}
+	mapped := func(port string) (string, error) {
+		p, err := c.Container.MappedPort(ctx, port)
+		if err != nil {
+			return "", fmt.Errorf("testkit: mapped port %s: %w", port, err)
+		}
+		return host + ":" + p.Port(), nil
+	}
+
+	r := c.Interface.Readiness
+	ready, err := mapped(fmt.Sprintf("%d/tcp", r.Port))
+	if err != nil {
+		return err
+	}
+	if err := waitReady(ctx, "http://"+ready+r.Path, c.spec.startup, c.running); err != nil {
+		return fmt.Errorf("testkit: %s: %w", c.Image, err)
+	}
+
+	api, err := mapped(c.spec.apiPort)
+	if err != nil {
+		return err
+	}
+	c.BaseURL = c.spec.scheme + "://" + api + c.spec.prefix
+	if c.spec.prefix != "" {
+		c.RootURL = c.spec.scheme + "://" + api
+	}
+	if c.IP, err = c.Container.ContainerIP(ctx); err != nil {
+		return fmt.Errorf("testkit: container IP: %w", err)
+	}
+	if c.InformURL, err = informURL(c.IP); err != nil {
+		return fmt.Errorf("testkit: network %s: %w", c.Network, err)
+	}
+	c.Username, c.Password = credentials(c.Interface, c.opts.Env)
+	return c.readAPIKey(ctx)
+}
+
+// credentials are the label's, which UOS_ADMIN_USER and UOS_ADMIN_PASS
+// override on a console. Images that state none are simulation mode's.
+func credentials(i Interface, env map[string]string) (user, password string) {
+	user, password = "admin", "admin"
+	if cred := i.Credentials; cred != nil {
+		user, password = cred.Username, cred.Password
+		if cred.API == "unifi-os" {
+			if v := env["UOS_ADMIN_USER"]; v != "" {
+				user = v
+			}
+			if v := env["UOS_ADMIN_PASS"]; v != "" {
+				password = v
+			}
+		}
+	}
+	return user, password
+}
+
+// readAPIKey fails on a missing key: clients authenticate with it in
+// production, so a silent fallback would leave that path untested.
+func (c *Controller) readAPIKey(ctx context.Context) error {
+	path := c.Interface.APIKeyFile
+	if path == "" || c.opts.Env["UOS_SEED_API_KEY"] == "false" {
+		return nil
+	}
+	rc, err := c.Container.CopyFileFromContainer(ctx, path)
+	if err != nil {
+		return fmt.Errorf("testkit: read API key %s: %w", path, err)
+	}
+	defer rc.Close()
+	raw, err := io.ReadAll(rc)
+	if err != nil {
+		return fmt.Errorf("testkit: read API key %s: %w", path, err)
+	}
+	if c.APIKey = strings.TrimSpace(string(raw)); c.APIKey == "" {
+		return fmt.Errorf("testkit: API key file %s is empty", path)
+	}
+	return nil
+}
+
+func (c *Controller) running(ctx context.Context) error {
+	state, err := c.Container.State(ctx)
+	if err != nil {
+		return nil // a slow daemon is not a dead container; the deadline bounds it
+	}
+	if !state.Running {
+		return fmt.Errorf("container %s, exit code %d, OOM-killed %t", state.Status, state.ExitCode, state.OOMKilled)
+	}
+	return nil
+}
+
+// readyPollInterval is a variable so unit tests can poll fast.
+var readyPollInterval = 2 * time.Second
+
+// waitReady polls url until it answers 200. alive ends the wait early.
+func waitReady(ctx context.Context, url string, timeout time.Duration, alive func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	client := &http.Client{Timeout: 10 * time.Second}
+	last := errors.New("not polled")
+	for {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return err
+		}
+		resp, err := client.Do(req)
+		if err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return nil
+			}
+			last = fmt.Errorf("HTTP %d", resp.StatusCode)
+		} else if ctx.Err() == nil {
+			last = err
+		}
+		if err := alive(ctx); err != nil && ctx.Err() == nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%s not ready within %s (last: %v): %w", url, timeout, last, ctx.Err())
+		case <-time.After(readyPollInterval):
+		}
+	}
+}
+
+// informURL is http://<IPv4 literal>:8080/inform. Device containers resolve no
+// names, and the controller rejects a non-literal inform_ip after adoption.
+func informURL(ip string) (string, error) {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil || !addr.Is4() || addr.IsLoopback() || addr.IsUnspecified() || addr.String() != ip {
+		return "", fmt.Errorf("inform host %q is not a reachable IPv4 literal", ip)
+	}
+	return fmt.Sprintf("http://%s:%d/inform", ip, informPort), nil
+}
+
+// Terminate removes the container, then its network. A controller handed out
+// by Shared is not the caller's to remove, and is left alone.
+func (c *Controller) Terminate(ctx context.Context) error {
+	if os.Getenv("UNIFI_TEST_KEEP") != "" {
+		if c.Container != nil {
+			c.opts.logf("UNIFI_TEST_KEEP set; leaving %s running", c.Container.GetContainerID())
+		}
+		return nil
+	}
+	if c.network == nil {
+		return nil
+	}
+	if c.Container != nil {
+		if err := c.Container.Terminate(ctx); err != nil {
+			return fmt.Errorf("testkit: terminate container: %w", err)
+		}
+	}
+	if err := c.network.Remove(ctx); err != nil {
+		return fmt.Errorf("testkit: remove network %s: %w", c.network.Name, err)
+	}
+	return nil
+}
+
+// Start is Run for a test: it skips when docker is unreachable (never with
+// UNIFI_TEST_REQUIRE set), fails on any boot error and terminates on cleanup.
+func Start(ctx context.Context, t testing.TB, opts Options) *Controller {
+	t.Helper()
+	skipWithoutDocker(ctx, t)
+	if opts.Logf == nil {
+		opts.Logf = t.Logf
+	}
+	c, err := Run(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		if err := c.Terminate(ctx); err != nil {
+			t.Error(err)
+		}
+	})
+	return c
+}
+
+func skipWithoutDocker(ctx context.Context, t testing.TB) {
+	t.Helper()
+	if os.Getenv("UNIFI_TEST_REQUIRE") != "" {
+		return
+	}
+	provider, err := testcontainers.NewDockerProvider()
+	if err == nil {
+		defer provider.Close()
+		err = provider.Health(ctx)
+	}
+	if err != nil {
+		t.Skipf("docker is not reachable: %v", err)
+	}
+}
+
+// pullAndInspect reads the image's config, pulling it first if the daemon does
+// not hold it: the labels decide how the container is created.
+func pullAndInspect(ctx context.Context, ref string) (imageConfig, error) {
+	provider, err := testcontainers.NewDockerProvider()
+	if err != nil {
+		return imageConfig{}, err
+	}
+	defer provider.Close()
+	docker := provider.Client()
+	got, err := docker.ImageInspect(ctx, ref)
+	if err != nil {
+		if err := provider.PullImage(ctx, ref); err != nil {
+			return imageConfig{}, fmt.Errorf("pull: %w", err)
+		}
+		if got, err = docker.ImageInspect(ctx, ref); err != nil {
+			return imageConfig{}, err
+		}
+	}
+	if got.Config == nil {
+		return imageConfig{}, errors.New("image has no config")
+	}
+	img := imageConfig{labels: got.Config.Labels, env: got.Config.Env}
+	for port := range got.Config.ExposedPorts {
+		img.exposed = append(img.exposed, port)
+	}
+	slices.Sort(img.exposed)
+	if hc := got.Config.Healthcheck; hc != nil && len(hc.Test) > 0 && hc.Test[0] != "NONE" {
+		img.healthWindow = healthWindow(hc.StartPeriod, hc.Interval, hc.Timeout, hc.Retries)
+	}
+	return img, nil
+}
+
+// healthWindow is the longest Docker takes to call a container unhealthy,
+// filling Docker's defaults for the fields an image leaves unset.
+func healthWindow(start, interval, timeout time.Duration, retries int) time.Duration {
+	if interval <= 0 {
+		interval = 30 * time.Second
+	}
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	if retries <= 0 {
+		retries = 3
+	}
+	return start + time.Duration(retries)*(interval+timeout)
+}
+
+// dockerBackoff is the wait before each retry of a docker create. Creates fail
+// on an overloaded host, most often in testcontainers' own reaper.
+var dockerBackoff = []time.Duration{5 * time.Second, 15 * time.Second, 30 * time.Second}
+
+func retryDocker[T any](ctx context.Context, opts Options, what string, create func() (T, error)) (T, error) {
+	for attempt := 0; ; attempt++ {
+		v, err := create()
+		if err == nil || attempt == len(dockerBackoff) {
+			return v, err
+		}
+		opts.logf("create %s failed, retrying in %v: %v", what, dockerBackoff[attempt], err)
+		select {
+		case <-ctx.Done():
+			return v, err
+		case <-time.After(dockerBackoff[attempt]):
+		}
+	}
+}
+
+// diagnose logs what a controller that failed to boot can still tell.
+func (c *Controller) diagnose(ctx context.Context) {
+	if c.Container == nil {
+		return
+	}
+	if st, err := c.Container.State(ctx); err == nil {
+		c.opts.logf("container state: %s, exit code %d, OOM-killed %t", st.Status, st.ExitCode, st.OOMKilled)
+		if h := st.Health; h != nil {
+			c.opts.logf("health: %s, failing streak %d", h.Status, h.FailingStreak)
+			for _, r := range h.Log {
+				c.opts.logf("probe exit %d: %s", r.ExitCode, strings.TrimSpace(r.Output))
+			}
+		}
+	}
+	if rc, err := c.Container.Logs(ctx); err == nil {
+		c.logTail("container log", rc)
+		rc.Close()
+	}
+	// A console logs to files and the journal, not to the container's output.
+	if c.spec.runtime != nil {
+		for _, cmd := range [][]string{
+			{"cat", "/var/log/unifi-core-pre-start.log"},
+			{"journalctl", "-p", "warning", "-n", "40", "--no-pager"},
+		} {
+			if _, out, err := c.Container.Exec(ctx, cmd, tcexec.Multiplexed()); err == nil {
+				c.logTail(strings.Join(cmd, " "), out)
+			}
+		}
+	}
+}
+
+func (c *Controller) logTail(what string, r io.Reader) {
+	raw, err := io.ReadAll(r)
+	if err != nil || len(raw) == 0 {
+		return
+	}
+	const tail = 16 << 10
+	if len(raw) > tail {
+		raw = raw[len(raw)-tail:]
+	}
+	c.opts.logf("%s:\n%s", what, raw)
+}
