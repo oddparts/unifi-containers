@@ -11,6 +11,7 @@ from unifi_containers import (
     make_migrated,
     make_seed,
     pins,
+    pins_manifest,
     release,
     release_plan,
     simkeys,
@@ -87,7 +88,7 @@ def extract_uos_cmd(
 
 
 @app.command("update")
-def update_cmd(lane: str = typer.Argument(..., help="stable, network10 or network11")):
+def update_cmd(lane: str = typer.Argument(..., help="stable, network10, network11 or pins")):
     """Run one updater lane and open its bump PR (auto-merging except network11)."""
     if lane not in update.LANES:
         raise typer.BadParameter(f"unknown lane {lane!r}; expected {sorted(update.LANES)}")
@@ -123,6 +124,12 @@ def verify_pins_cmd(repo_root: Optional[Path] = typer.Option(None, "--repo-root"
         uos_updater.verify(root, pins.UOS_NETWORK11_PINS),
     ]
     raise typer.Exit(max(failures))
+
+
+@app.command("pins-json")
+def pins_json_cmd():
+    """Rewrite pins.json from the release tags and the digests in the registry."""
+    typer.echo("pins.json updated" if pins_manifest.bump() else "pins.json is current")
 
 
 @app.command("sim-keys")

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
-from unifi_containers import forge, gitops
+from unifi_containers import forge, gitops, pins_manifest
 from unifi_containers.updaters import network as network_updater
 from unifi_containers.updaters import uos as uos_updater
 
@@ -49,6 +49,14 @@ LANES = {
         automerge=False,
         title="bump Network to {version}",
         body=uos_updater.network11_pr_body,
+    ),
+    # The released image digests consumers read.
+    "pins": Lane(
+        pins_manifest.bump,
+        "pins",
+        ("pins.json",),
+        "main",
+        title="refresh pins.json ({version})",
     ),
 }
 

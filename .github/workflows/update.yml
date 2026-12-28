@@ -66,3 +66,18 @@ jobs:
         run: |
           curl -LsSf https://astral.sh/uv/install.sh | sh
           "$HOME/.local/bin/uv" run -p 3.13 unifi-containers update network11
+  # Releases publish from the GitHub mirror, so their digests are read back here.
+  pins:
+    if: github.server_url != 'https://github.com'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh pins.json
+        env:
+          FORGEJO_TOKEN: ${{ secrets.UNIFI_BOT_TOKEN }}
+          CI_FORGE_URL: ${{ github.server_url }}
+          CI_REPO: ${{ github.repository }}
+          CI_REPO_CLONE_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          "$HOME/.local/bin/uv" run -p 3.13 unifi-containers update pins
