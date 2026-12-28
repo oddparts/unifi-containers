@@ -14,11 +14,14 @@ import (
 // Shared, with a fresh site per test, in place of a fresh container.
 const SharedEnv = "UNIFI_TEST_SHARED_CONTROLLER"
 
+// siteTimeout bounds CreateSite, apart from the boot and the test's own work.
+const siteTimeout = 5 * time.Minute
+
 // SiteProvisioner creates sites with the caller's own API client.
 type SiteProvisioner interface {
 	// CreateSite creates an empty site and returns its short name, which the
 	// API addresses, and a func that deletes it. It returns only once the new
-	// site answers requests.
+	// site answers requests. ctx is bounded and ends when CreateSite returns.
 	CreateSite(ctx context.Context, c *Controller, desc string) (site string, remove func(context.Context) error, err error)
 }
 
@@ -42,18 +45,19 @@ type Shared struct {
 }
 
 // Private boots a controller of the test's own, whatever SharedEnv says.
-func (s *Shared) Private(ctx context.Context, t testing.TB) *Controller {
+func (s *Shared) Private(t testing.TB) *Controller {
 	t.Helper()
-	return Start(ctx, t, s.Options)
+	return Start(t, s.Options)
 }
 
 // Controller returns a controller for the test. With SharedEnv unset it is
 // Private. Otherwise it is the shared one with Site set to a site of the test's
-// own, removed when the test ends.
-func (s *Shared) Controller(ctx context.Context, t testing.TB) *Controller {
+// own, removed when the test ends. The boot and the site have time limits of
+// their own, so create the test's work context after the call.
+func (s *Shared) Controller(t testing.TB) *Controller {
 	t.Helper()
 	if os.Getenv(SharedEnv) == "" {
-		return s.Private(ctx, t)
+		return s.Private(t)
 	}
 	if s.Sites == nil {
 		t.Fatalf("testkit: %s is set but Shared.Sites is nil", SharedEnv)
@@ -63,7 +67,7 @@ func (s *Shared) Controller(ctx context.Context, t testing.TB) *Controller {
 		t.Fatalf("testkit: %s needs ryuk, but TESTCONTAINERS_RYUK_DISABLED=true", SharedEnv)
 	}
 	if s.run == nil {
-		skipWithoutDocker(ctx, t)
+		skipWithoutDocker(t.Context(), t)
 	}
 	s.once.Do(func() {
 		run := s.run
@@ -86,13 +90,15 @@ func (s *Shared) Controller(ctx context.Context, t testing.TB) *Controller {
 	desc := fmt.Sprintf("test-%d-%d", os.Getpid(), s.seq)
 	s.mu.Unlock()
 
+	ctx, cancel := context.WithTimeout(t.Context(), siteTimeout)
+	defer cancel()
 	name, remove, err := s.Sites.CreateSite(ctx, s.c, desc)
 	if err != nil {
 		t.Fatalf("testkit: create site %s: %v", desc, err)
 	}
 	t.Cleanup(func() {
-		// Not ctx: it may already be cancelled, and a site left behind reads
-		// as leakage to the next test.
+		// Not t.Context(): it is cancelled by now, and a site left behind
+		// reads as leakage to the next test.
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		if err := remove(ctx); err != nil {

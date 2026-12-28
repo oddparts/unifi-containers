@@ -311,8 +311,11 @@ func (c *Controller) Terminate(ctx context.Context) error {
 
 // Start is Run for a test: it skips when docker is unreachable (never with
 // UNIFI_TEST_REQUIRE set), fails on any boot error and terminates on cleanup.
-func Start(ctx context.Context, t testing.TB, opts Options) *Controller {
+// It bounds the boot by UOSBoot, so create the test's work context after it.
+func Start(t testing.TB, opts Options) *Controller {
 	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), UOSBoot)
+	defer cancel()
 	skipWithoutDocker(ctx, t)
 	if opts.Logf == nil {
 		opts.Logf = t.Logf
@@ -418,11 +421,15 @@ func (c *Controller) diagnose(ctx context.Context) {
 		return
 	}
 	if st, err := c.Container.State(ctx); err == nil {
-		c.opts.logf("container state: %s, exit code %d, OOM-killed %t", st.Status, st.ExitCode, st.OOMKilled)
+		c.opts.logf("container state: %s, exit code %d, OOM-killed %t, started %s",
+			st.Status, st.ExitCode, st.OOMKilled, st.StartedAt)
 		if h := st.Health; h != nil {
 			c.opts.logf("health: %s, failing streak %d", h.Status, h.FailingStreak)
 			for _, r := range h.Log {
-				c.opts.logf("probe exit %d: %s", r.ExitCode, strings.TrimSpace(r.Output))
+				out := strings.TrimSpace(r.Output)
+				out = out[max(0, len(out)-2<<10):]
+				c.opts.logf("probe %s (%s): exit %d: %s", r.Start.UTC().Format(time.RFC3339),
+					r.End.Sub(r.Start).Round(time.Millisecond), r.ExitCode, out)
 			}
 		}
 	}

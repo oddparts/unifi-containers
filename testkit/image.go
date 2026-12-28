@@ -37,9 +37,8 @@ const (
 	// the seeded one's 30m start period plus 6 probes of 10s+20s.
 	consoleStartup = 33 * time.Minute
 
-	// StandaloneBoot and UOSBoot are what a boot can take before it returns.
-	// Size a test context as one of them plus the test's own work, so a slow
-	// boot never eats into the work.
+	// StandaloneBoot and UOSBoot are what a boot can take before it returns,
+	// for sizing Run's context. Start applies UOSBoot itself.
 	StandaloneBoot = PullAllowance + standaloneStartup
 	UOSBoot        = PullAllowance + consoleStartup
 )

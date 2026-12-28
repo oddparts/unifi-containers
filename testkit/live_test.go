@@ -39,9 +39,9 @@ func TestLive(t *testing.T) {
 			if v.console {
 				boot = UOSBoot
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), boot+time.Minute)
+			c := Start(t, Options{Image: image})
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
-			c := Start(ctx, t, Options{Image: image})
 
 			if c.Labels[interfaceLabel] == "" {
 				t.Errorf("no %s label", interfaceLabel)

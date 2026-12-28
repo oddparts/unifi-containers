@@ -541,13 +541,16 @@ labels, waits for `/readyz`, and hands back the URL, credentials, API key and
 inform URL.
 
 ```go
-c := testkit.Start(ctx, t, testkit.Options{Image: ref})  // cleaned up with t
+c := testkit.Start(t, testkit.Options{Image: ref})       // cleaned up with t
 c, err := testkit.Run(ctx, testkit.Options{Image: ref})  // for TestMain; call c.Terminate
 ```
 
 Pass refs pinned by digest; [`pins.json`](pins.json) lists the current ones and
-is refreshed nightly by `unifi-containers update pins`. Size a test's context as
-`testkit.StandaloneBoot` or `testkit.UOSBoot` plus the test's own work.
+is refreshed nightly by `unifi-containers update pins`.
+
+`Start`, `Shared.Private` and `Shared.Controller` bound the boot and site
+creation themselves, so create the test's work context after the call. Around
+`Run`, size the context as `testkit.StandaloneBoot` or `testkit.UOSBoot`.
 
 | Setting | Effect |
 |---|---|

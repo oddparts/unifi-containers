@@ -2,6 +2,7 @@ package testkit
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -13,7 +14,10 @@ type fakeSites struct {
 	created, removed []string
 }
 
-func (f *fakeSites) CreateSite(_ context.Context, _ *Controller, desc string) (string, func(context.Context) error, error) {
+func (f *fakeSites) CreateSite(ctx context.Context, _ *Controller, desc string) (string, func(context.Context) error, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return "", nil, errors.New("site creation is unbounded")
+	}
 	name := fmt.Sprintf("s%d", len(f.created))
 	f.created = append(f.created, desc)
 	return name, func(ctx context.Context) error {
@@ -38,12 +42,9 @@ func TestSharedIsolatesBySite(t *testing.T) {
 	var got []string
 	for range 2 {
 		t.Run("", func(t *testing.T) {
-			// A test's context is often done by the time cleanups run.
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			c := s.Controller(ctx, t)
+			c := s.Controller(t)
 			got = append(got, c.Site)
-			if err := c.Terminate(ctx); err != nil {
+			if err := c.Terminate(t.Context()); err != nil {
 				t.Error(err)
 			}
 		})
