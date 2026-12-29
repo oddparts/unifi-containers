@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime
 import io
+import json
 import os
 import re
 import sys
@@ -352,6 +353,7 @@ def booted(container: DockerContainer, timeout: int) -> Iterator[DockerContainer
     try:
         container.start()
         wait_healthy(container, timeout)
+        check_contract(container)
         yield container
     finally:
         container.stop()
@@ -409,6 +411,29 @@ def wait_healthy(container: DockerContainer, timeout: int, poll: float = 2.0) ->
         if time.monotonic() > deadline:
             dump_boot_diagnostics(container)
             raise TimeoutError(f"container not healthy within {timeout}s")
+        time.sleep(poll)
+
+
+def check_contract(container: DockerContainer, timeout: float = 30, poll: float = 2.0) -> None:
+    """Fail unless a healthy image has what testkit boots it from: its labels and /readyz.
+
+    Every image's boot test goes through booted(), so a release cannot publish one without it.
+    """
+    config = container.get_wrapped_container().attrs.get("Config") or {}
+    labels = config.get("Labels") or {}
+    if INTERFACE_LABEL not in labels:
+        raise RuntimeError(f"the image has no {INTERFACE_LABEL} label")
+    # Only a UniFi OS console serves 443, and only it needs the runtime contract.
+    if "443/tcp" in (config.get("ExposedPorts") or {}):
+        if json.loads(labels.get(RUNTIME_LABEL) or "null") != runtime_contract():
+            raise RuntimeError(f"the image's {RUNTIME_LABEL} label is missing or wrong")
+    ready = json.loads(labels[INTERFACE_LABEL])["readiness"]
+    url = f"http://127.0.0.1:{ready['port']}{ready['path']}"
+    deadline = time.monotonic() + timeout
+    while (status := http_status(container, url)) != "200":
+        if time.monotonic() > deadline:
+            dump_boot_diagnostics(container)
+            raise RuntimeError(f"{url} answered {status}, not 200, on a healthy container")
         time.sleep(poll)
 
 
