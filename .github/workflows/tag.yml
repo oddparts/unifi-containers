@@ -7,6 +7,9 @@ on:
   push:
     branches: [main]
 
+env:
+  UV_VERSION: 0.13.17 # renovate: datasource=github-releases depName=astral-sh/uv
+
 jobs:
   cut-release:
     if: github.server_url != 'https://github.com'
@@ -24,5 +27,5 @@ jobs:
           FORGEJO_TOKEN: ${{ github.token }}
           CI_REPO_CLONE_URL: ${{ github.server_url }}/${{ github.repository }}.git
         run: |
-          curl -LsSf https://astral.sh/uv/install.sh | sh
+          curl -LsSf "https://astral.sh/uv/$UV_VERSION/install.sh" | sh
           "$HOME/.local/bin/uv" run -p 3.13 unifi-containers cut-release --all --push

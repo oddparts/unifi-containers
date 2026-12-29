@@ -12,6 +12,7 @@ permissions:
   packages: write
 
 env:
+  UV_VERSION: 0.13.17 # renovate: datasource=github-releases depName=astral-sh/uv
   IMAGE: ghcr.io/oddparts/unifi-network
   # Per-arch images land here, never in the published package. `imagetools
   # create` copies manifests and their blobs into the target repository, so the
@@ -47,6 +48,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v5
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
 
       # Fails here, at the first step, when the tag disagrees with the pinned
@@ -111,6 +113,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v5
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
 
       - name: Log in to GHCR
@@ -147,6 +150,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v5
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
 
       - uses: actions/download-artifact@v4
@@ -187,6 +191,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v5
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
 
       - name: Log in to GHCR

@@ -5,7 +5,7 @@
 # Built from the REPO ROOT, because the shipped Python package lives outside
 # this directory and COPY cannot reach outside its context:
 #   docker build -f network/Dockerfile -t unifi-network:local .
-FROM ubuntu:24.04
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
 
 ARG DEBIAN_FRONTEND=noninteractive
 

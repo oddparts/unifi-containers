@@ -20,6 +20,9 @@ on:
     - cron: "0 3 * * *"
   workflow_dispatch: {}
 
+env:
+  UV_VERSION: 0.13.17 # renovate: datasource=github-releases depName=astral-sh/uv
+
 jobs:
   network:
     if: github.server_url != 'https://github.com'
@@ -33,7 +36,7 @@ jobs:
           CI_REPO: ${{ github.repository }}
           CI_REPO_CLONE_URL: ${{ github.server_url }}/${{ github.repository }}.git
         run: |
-          curl -LsSf https://astral.sh/uv/install.sh | sh
+          curl -LsSf "https://astral.sh/uv/$UV_VERSION/install.sh" | sh
           "$HOME/.local/bin/uv" run -p 3.13 unifi-containers update stable
   uos-network10:
     if: github.server_url != 'https://github.com'
@@ -47,7 +50,7 @@ jobs:
           CI_REPO: ${{ github.repository }}
           CI_REPO_CLONE_URL: ${{ github.server_url }}/${{ github.repository }}.git
         run: |
-          curl -LsSf https://astral.sh/uv/install.sh | sh
+          curl -LsSf "https://astral.sh/uv/$UV_VERSION/install.sh" | sh
           "$HOME/.local/bin/uv" run -p 3.13 unifi-containers update network10
   # Network releases for the network11 lane. Its PR does not merge itself: a
   # new Network version starts a re-measure round downstream, so a person
@@ -64,7 +67,7 @@ jobs:
           CI_REPO: ${{ github.repository }}
           CI_REPO_CLONE_URL: ${{ github.server_url }}/${{ github.repository }}.git
         run: |
-          curl -LsSf https://astral.sh/uv/install.sh | sh
+          curl -LsSf "https://astral.sh/uv/$UV_VERSION/install.sh" | sh
           "$HOME/.local/bin/uv" run -p 3.13 unifi-containers update network11
   # Releases publish from the GitHub mirror, so their digests are read back here.
   pins:
@@ -79,5 +82,5 @@ jobs:
           CI_REPO: ${{ github.repository }}
           CI_REPO_CLONE_URL: ${{ github.server_url }}/${{ github.repository }}.git
         run: |
-          curl -LsSf https://astral.sh/uv/install.sh | sh
+          curl -LsSf "https://astral.sh/uv/$UV_VERSION/install.sh" | sh
           "$HOME/.local/bin/uv" run -p 3.13 unifi-containers update pins

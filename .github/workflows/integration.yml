@@ -23,6 +23,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  UV_VERSION: 0.13.17 # renovate: datasource=github-releases depName=astral-sh/uv
   # A repository variable that points the image tests at a registry mirror.
   UNIFI_TEST_REGISTRY_MIRROR: ${{ vars.UNIFI_TEST_REGISTRY_MIRROR }}
 
@@ -47,7 +48,7 @@ jobs:
           curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-27.5.1.tgz \
             | tar -xz --strip-components=1 -C /usr/local/bin docker/docker
           docker version --format 'client={{.Client.Version}} server={{.Server.Version}}'
-          curl -LsSf https://astral.sh/uv/install.sh | sh
+          curl -LsSf "https://astral.sh/uv/$UV_VERSION/install.sh" | sh
           cp "$HOME/.local/bin/uv" /usr/local/bin/uv
 
       - name: Extract UOS base image (pinned + sha256-verified)
@@ -109,7 +110,7 @@ jobs:
         run: |
           curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-27.5.1.tgz \
             | tar -xz --strip-components=1 -C /usr/local/bin docker/docker
-          curl -LsSf https://astral.sh/uv/install.sh | sh
+          curl -LsSf "https://astral.sh/uv/$UV_VERSION/install.sh" | sh
           cp "$HOME/.local/bin/uv" /usr/local/bin/uv
 
       - name: Extract the Network 11 lane's UOS base image (pinned + sha256-verified)
@@ -172,7 +173,7 @@ jobs:
         run: |
           curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-27.5.1.tgz \
             | tar -xz --strip-components=1 -C /usr/local/bin docker/docker
-          curl -LsSf https://astral.sh/uv/install.sh | sh
+          curl -LsSf "https://astral.sh/uv/$UV_VERSION/install.sh" | sh
           cp "$HOME/.local/bin/uv" /usr/local/bin/uv
 
       # No seeded build here, matching the GitHub build lane: the seeded

@@ -14,6 +14,21 @@ DATADIR=/unifi/data
 LOGDIR=/unifi/log
 RUNDIR=/unifi/run
 
+# MongoDB 6.0 Release Signing Key <packaging@mongodb.com>.
+MONGO_KEY_FPR=39BD841E4BE5FB195A65400E6A26B1AE64C3C388
+MONGO_KEY=/usr/share/keyrings/mongo.asc
+
+# apt trusts every key in the file, so it must hold this one and no other.
+check_key() {
+    local found
+    found=$(gpg --show-keys --with-colons "$1" |
+        awk -F: '$1 == "pub" { primary = 1 } $1 == "fpr" && primary { print $10; primary = 0 }')
+    if [ "${found}" != "$2" ]; then
+        echo "signing key $1 is ${found:-unreadable}, not $2" >&2
+        return 1
+    fi
+}
+
 if [ -z "${1:-}" ]; then
     echo "usage: docker-build.sh PKGURL PKGSHA256" >&2
     exit 1
@@ -43,8 +58,9 @@ apt-get install -qy --no-install-recommends \
 # The deb wants mongodb-org-server >=3.6 <8.1 and Ubuntu 24.04 ships no
 # mongodb-server at all, so it comes from MongoDB's own repo. `jammy`, not
 # `noble`: MongoDB published no 6.0 series for noble.
-curl -Ls https://www.mongodb.org/static/pgp/server-6.0.asc | gpg --dearmor -o /usr/share/keyrings/mongo.gpg
-echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongo.gpg ] https://repo.mongodb.org/apt/ubuntu jammy/mongodb-org/6.0 multiverse" \
+curl -fsSL -o "${MONGO_KEY}" https://www.mongodb.org/static/pgp/server-6.0.asc
+check_key "${MONGO_KEY}" "${MONGO_KEY_FPR}"
+echo "deb [ arch=amd64,arm64 signed-by=${MONGO_KEY} ] https://repo.mongodb.org/apt/ubuntu jammy/mongodb-org/6.0 multiverse" \
     | tee /etc/apt/sources.list.d/mongodb-org-6.0.list
 apt-get update
 apt-get install -qy mongodb-org-server

@@ -23,6 +23,7 @@ permissions:
   packages: write
 
 env:
+  UV_VERSION: 0.13.17 # renovate: datasource=github-releases depName=astral-sh/uv
   # A repository variable that points the image tests at a registry mirror.
   UNIFI_TEST_REGISTRY_MIRROR: ${{ vars.UNIFI_TEST_REGISTRY_MIRROR }}
   IMAGE: ghcr.io/oddparts/unifi-os-server
@@ -58,6 +59,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v5
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
 
       - name: Plan the release
@@ -160,6 +162,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v5
         with:
+          version: ${{ env.UV_VERSION }}
           enable-cache: true
 
       - name: Log in to GHCR

@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
 
+env:
+  UV_VERSION: 0.13.17 # renovate: datasource=github-releases depName=astral-sh/uv
+
 jobs:
   checks:
     if: github.server_url != 'https://github.com'
@@ -15,7 +18,7 @@ jobs:
 
       - name: Install uv
         run: |
-          curl -LsSf https://astral.sh/uv/install.sh | sh
+          curl -LsSf "https://astral.sh/uv/$UV_VERSION/install.sh" | sh
           cp "$HOME/.local/bin/uv" /usr/local/bin/uv
 
       # Two interpreters because the two packages carry different obligations:
