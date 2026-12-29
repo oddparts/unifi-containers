@@ -209,3 +209,21 @@ jobs:
       - name: Leave the guest clean
         if: always()
         run: docker image rm -f unifi-network:ci unifi-network:ci-sim || true
+
+  # Tags what the pins make due, once this commit's images have booted. A
+  # content check, so it cuts nothing when nothing is due.
+  cut-release:
+    if: github.server_url != 'https://github.com' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [unifi-os, unifi-os-rc, network]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Cut what the pins make due
+        env:
+          FORGEJO_TOKEN: ${{ github.token }}
+          CI_FORGE_URL: ${{ github.server_url }}
+          CI_REPO: ${{ github.repository }}
+          CI_REPO_CLONE_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        run: |
+          curl -LsSf "https://astral.sh/uv/$UV_VERSION/install.sh" | sh
+          "$HOME/.local/bin/uv" run -p 3.13 unifi-containers cut-release --all --push

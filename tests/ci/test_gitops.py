@@ -72,6 +72,31 @@ def test_retagging_refuses_rather_than_moving_the_tag(local):
         gitops.create_tag(local, "network/10.4.57-1", "build 1 again", author)
 
 
+def test_verify_cut_takes_only_a_checked_tag_of_the_checkout_on_main(local):
+    author = gitops.signature(*AUTHOR)
+    head = local.head.target
+    checked = f"build\n\nChecked-commit: {head}"
+    local.references.create("refs/remotes/origin/main", head)
+    gitops.create_tag(local, "network/1.0.0-1", checked, author)
+    gitops.verify_cut(local, "network/1.0.0-1")
+
+    gitops.create_tag(local, "network/1.0.0-2", "by hand", author)
+    local.references.create("refs/tags/network/1.0.0-3", head)
+    copied = local.references["refs/tags/network/1.0.0-1"].target
+    local.references.create("refs/tags/network/1.0.0-4", copied)
+    for name, why in {"2": "use cut-release", "3": "not made by", "4": "not made by"}.items():
+        with pytest.raises(gitops.GitError, match=why):
+            gitops.verify_cut(local, f"network/1.0.0-{name}")
+
+    gitops.checkout_new_branch(local, "side")
+    side = gitops.commit(local, ["f.txt"], "off main", author)
+    with pytest.raises(gitops.GitError, match="checked out"):
+        gitops.verify_cut(local, "network/1.0.0-1")
+    gitops.create_tag(local, "network/1.0.0-5", f"build\n\nChecked-commit: {side}", author)
+    with pytest.raises(gitops.GitError, match="not on main"):
+        gitops.verify_cut(local, "network/1.0.0-5")
+
+
 # --- committing ---
 
 

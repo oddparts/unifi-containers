@@ -12,6 +12,9 @@ import pygit2
 #: identity of its own, and both lanes must use the same one.
 IDENTITY = ("unifi-containers updater", "noreply@loreland.org")
 
+#: The line of a tag's message that names the commit whose checks passed.
+CHECKED = "Checked-commit: "
+
 PushTarget = namedtuple("PushTarget", "url token")
 
 
@@ -67,6 +70,21 @@ def create_tag(repo, name, message, author):
     if f"refs/tags/{name}" in repo.references:
         raise GitError(f"tag {name} already exists")
     repo.create_tag(name, repo.head.target, pygit2.enums.ObjectType.COMMIT, author, message)
+
+
+def verify_cut(repo, name):
+    """Raise unless cut-release made tag `name`, for the checked-out commit of main."""
+    tag = repo[repo.references[f"refs/tags/{name}"].target]
+    if not isinstance(tag, pygit2.Tag) or tag.name != name:
+        raise GitError(f"{name} was not made by cut-release")
+    commit = tag.peel(pygit2.Commit).id
+    if f"{CHECKED}{commit}" not in tag.message.splitlines():
+        raise GitError(f"{name} does not say the checks of {commit} passed: use cut-release")
+    if repo.head.target != commit:
+        raise GitError(f"checked out {repo.head.target}, but {name} is {commit}")
+    main = repo.references["refs/remotes/origin/main"].target
+    if main != commit and not repo.descendant_of(main, commit):
+        raise GitError(f"{name} is not on main")
 
 
 def checkout_new_branch(repo, name):

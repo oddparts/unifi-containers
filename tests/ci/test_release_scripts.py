@@ -1,7 +1,9 @@
 """The release entry points: plan, cut, slide."""
 
 import io
+from types import SimpleNamespace
 
+import pygit2
 import pytest
 
 from unifi_containers import cut_release as cut
@@ -180,6 +182,41 @@ def test_a_rebuild_of_something_never_released_is_refused():
     rel, reason = cut.decide_rebuild("network", "10.4.57", [])
     assert rel is None
     assert "never been released" in reason
+
+
+PASSED = dict.fromkeys(cut.REQUIRED_CHECKS, "success")
+
+
+@pytest.mark.parametrize(
+    "results",
+    [
+        {},
+        {**PASSED, "integration / unifi-os-rc": "failure"},
+        {**PASSED, "integration / unifi-os-rc": "pending"},
+        {**PASSED, "integration / unifi-os-rc": "skipped"},
+    ],
+    ids=["none", "failure", "pending", "skipped"],
+)
+def test_nothing_is_tagged_until_every_check_passed(tmp_path, monkeypatch, results):
+    remote = pygit2.init_repository(str(tmp_path / "remote.git"), bare=True)
+    local = pygit2.init_repository(str(tmp_path / "local"), initial_head="main")
+    author = gitops.signature(*gitops.IDENTITY)
+    commit = local.create_commit("HEAD", author, author, "c", local.index.write_tree(), [])
+    local.remotes.create("origin", remote.path)
+    monkeypatch.chdir(tmp_path / "local")
+    monkeypatch.delenv("CI_REPO_CLONE_URL", raising=False)
+    monkeypatch.setattr(cut.pins, "pinned_version", lambda product: "10.4.57")
+    monkeypatch.setattr(
+        cut.Forge, "from_env", lambda: SimpleNamespace(check_results=lambda sha: results)
+    )
+    with pytest.raises(gitops.GitError, match="integration / unifi-os-rc"):
+        cut.cut(["network"], push=True)
+    assert list(remote.references) == []
+
+    results = PASSED
+    cut.cut(["network"], push=True)
+    tag = remote.revparse_single("refs/tags/network/10.4.57-1")
+    assert tag.message.endswith(f"Checked-commit: {commit}")
 
 
 def test_the_push_target_uses_ci_credentials_when_present():

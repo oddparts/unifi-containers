@@ -269,6 +269,11 @@ unifi-containers cut-release uos-network11 --push       # the network11 lane, by
 `--all`, which CI runs on every push to main, covers `network` and
 `uos-network10`. `uos-network11` is only ever cut by name.
 
+`--push` tags only a commit whose `checks` and `integration` jobs all passed,
+and says which are missing. Besides `CI_REPO_CLONE_URL` it needs `CI_FORGE_URL`,
+`CI_REPO` and a `FORGEJO_TOKEN` that can read the repository. The release
+workflows refuse a tag made any other way.
+
 Pushing the tag is the whole release trigger: the mirror to GitHub syncs on
 push, so a tag reaching the canonical repo reaches the image build by itself.
 Nothing in this repo asks anything to synchronise.

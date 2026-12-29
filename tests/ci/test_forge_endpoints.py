@@ -169,3 +169,20 @@ def test_a_real_merge_failure_still_raises():
     rec = Recorder({("POST", "/pulls/7/merge"): httpx.Response(500, json={"message": "boom"})})
     with pytest.raises(ForgeError, match="#7"):
         forge(rec).merge_when_green(7)
+
+
+def test_check_results_keep_the_newest_of_every_page():
+    pages = {
+        "1": [
+            {"id": 9, "status": "pending", "context": "checks / checks (push)"},
+            {"id": 7, "status": "skipped", "context": "checks / testkit (push)"},
+        ],
+        "2": [{"id": 3, "status": "success", "context": "checks / checks (pull_request)"}],
+    }
+    client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda r: httpx.Response(200, json=pages.get(r.url.params["page"], []))
+        )
+    )
+    results = Forge(BASE, "o/r", "t0ken", httpx_client=client).check_results("abc")
+    assert results == {"checks / checks": "pending", "checks / testkit": "skipped"}

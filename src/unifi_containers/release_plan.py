@@ -87,6 +87,10 @@ def report(tag, github=False):
     """Describe a release, or emit its GITHUB_OUTPUT lines."""
     try:
         gitops.trust_workdir()
+        if github:
+            # actions/checkout replaces the annotated tag with a plain one.
+            gitops.fetch_tags(gitops.push_target().url)
+            gitops.verify_cut(gitops.repository(), tag)
         result = plan(tag, gitops.tags())
     except (ValueError, gitops.GitError) as exc:
         # Never fall back to "no tags": that reads as "this is the newest build"

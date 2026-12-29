@@ -45,6 +45,25 @@ class Forge:
     def _repos(self):
         return self.client.repository
 
+    def check_results(self, sha):
+        """The newest result of each check on a commit, whichever event ran it."""
+        newest: dict[str, tuple[int, str]] = {}
+        page = 1
+        while True:
+            try:
+                batch = self._repos.repo_list_statuses(
+                    self.owner, self.name, sha, page=page, limit=50
+                )
+            except ApiError as exc:
+                raise ForgeError(f"reading the checks of {sha} -> {exc}") from exc
+            if not batch:
+                return {check: status for check, (_, status) in newest.items()}
+            for entry in batch:
+                check = entry.context.rsplit(" (", 1)[0]
+                if entry.id > newest.get(check, (0, ""))[0]:
+                    newest[check] = (entry.id, str(entry.status))
+            page += 1
+
     def raw_file(self, ref, path):
         """A file's contents on a branch, or None if it is not there."""
         try:

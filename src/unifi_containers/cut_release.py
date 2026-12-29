@@ -8,6 +8,25 @@ from pathlib import Path
 from packaging.version import Version
 
 from unifi_containers import gitops, pins, release
+from unifi_containers.forge import Forge
+
+#: What must have passed on a commit before it is tagged.
+REQUIRED_CHECKS = (
+    "checks / checks",
+    "checks / testkit",
+    "integration / unifi-os",
+    "integration / unifi-os-rc",
+    "integration / network",
+)
+
+
+def missing_checks(results):
+    """Why these check results do not allow a release, one line per check."""
+    return [
+        f"{check}: {results.get(check, 'none')}"
+        for check in REQUIRED_CHECKS
+        if results.get(check) != "success"
+    ]
 
 
 def decide(product, pinned, tags, pins_changed_since=None):
@@ -90,9 +109,14 @@ def cut(products, push=False, rebuild=False):
         print("dry run; pass --push to tag and publish")
         return due
 
+    commit = str(repo.head.target)
+    missing = missing_checks(Forge.from_env().check_results(commit))
+    if missing:
+        raise gitops.GitError(f"not tagging, {commit} lacks:\n  " + "\n  ".join(missing))
+
     author = gitops.signature(*gitops.IDENTITY)
     for rel in due:
-        message = f"{rel.product} {rel.upstream} build {rel.revision}"
+        message = f"{rel.product} {rel.upstream} build {rel.revision}\n\n{gitops.CHECKED}{commit}"
         gitops.create_tag(repo, rel.git_tag, message, author)
         gitops.push(target.url, f"refs/tags/{rel.git_tag}", token=target.token, repo=repo)
         print(f"pushed {rel.git_tag}")
