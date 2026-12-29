@@ -262,6 +262,7 @@ def test_a_working_existing_key_is_reused_not_re_minted(httpserver, tmp_path, lo
     httpserver.check()
     assert keyfile.read_text() == "already-good\n"
     assert any("reusing API key" in line for line in logged)
+    assert not any("already-good" in line for line in logged)
 
 
 def test_a_rejected_existing_key_is_replaced(httpserver, tmp_path, logged, nap):

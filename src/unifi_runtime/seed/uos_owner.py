@@ -339,7 +339,7 @@ def ensure_api_key(ucore, ulp, cfg, log, sleep=time.sleep):
     if existing:
         verdict = key_check(ucore, existing, log, sleep=sleep)
         if verdict == KEY_OK:
-            log(f"reusing API key from {cfg.key_file}: {existing}")
+            log(f"reusing API key from {cfg.key_file}")
             return True
         if verdict == KEY_NO_VERDICT:
             # No verdict is not a rejection. Fail loudly and keep the key.

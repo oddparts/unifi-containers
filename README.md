@@ -336,7 +336,8 @@ Production UniFi OS clients authenticate with that header rather than a
 cookie, so a harness holding this key drives the real `/proxy/network`
 dialect and skips SSO entirely.
 
-Read the key whichever way suits the harness:
+Read it from the key file, into a variable rather than onto the terminal or a
+CI log:
 
 ```bash
 key=$(docker exec <container> cat /unifi/api-key)   # from the container
@@ -346,11 +347,9 @@ curl -ks -H "X-API-KEY: $key" \
   https://localhost:11443/proxy/network/api/s/default/stat/device
 ```
 
-The seed records the key in `/unifi/logs/uos-seed-owner.log` and in `docker logs`,
-either of which is a second way to fetch it and the first place to look when a
-boot goes wrong. That is deliberate: this is a random key on an `admin`/`admin`
-test target, so it is not a secret worth hiding. Do not treat these images as
-somewhere to keep one.
+That file is the only place the value appears: the seed names the file and the
+key in its log and in `docker logs`, never the value. Images built before this
+change also printed it to both on a restart.
 
 The path is the contract; the value is not. UniFi OS mints the key itself and
 ignores any value a caller supplies, so expect 32 random characters, fresh for
