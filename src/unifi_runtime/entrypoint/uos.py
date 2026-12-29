@@ -66,6 +66,11 @@ TAILED_LOGS = (
 
 Relink = namedtuple("Relink", "original target migrate")
 
+#: Present on the volume while the image's content is being copied onto it.
+FIRST_COPY_MARKER = "/unifi/.first-copy-unfinished"
+#: The Network app's version, inside its install directory.
+APP_VERSION_FILE = "webapps/ROOT/app-unifi/.version"
+
 
 # --- symlink plan -----------------------------------------------------
 
@@ -129,8 +134,41 @@ def _copy_no_clobber(source, target):
         _mirror_ownership(src, dst)
 
 
-def apply_symlinks(plans):
+def app_version(directory):
+    """(X, Y, Z) of the Network app installed in `directory`, or None."""
+    try:
+        with open(os.path.join(directory, APP_VERSION_FILE)) as handle:
+            return tuple(int(part) for part in handle.read().split("-")[0].split(".")[:3])
+    except (OSError, ValueError):
+        return None
+
+
+def check_volume(root="/"):
+    """Refuse a volume this image cannot run, before anything on it changes."""
+    prefix = "" if root == "/" else str(root).rstrip("/")
+    if os.path.exists(prefix + FIRST_COPY_MARKER):
+        raise RuntimeError(
+            f"the first copy onto this volume did not finish ({FIRST_COPY_MARKER} is there), "
+            "so it holds only part of the console. Delete the volume and start again."
+        )
+    installed = prefix + "/usr/lib/unifi"
+    if os.path.islink(installed):
+        return  # this container already runs the volume's app
+    image, volume = app_version(installed), app_version(prefix + "/unifi/app")
+    if image and volume and image > volume:
+        raise RuntimeError(
+            "this volume holds Network {}, older than this image's {}. The app lives on the "
+            "volume, so the image cannot upgrade it: use a new volume, or keep the image the "
+            "volume was made with.".format(*(".".join(map(str, v)) for v in (volume, image)))
+        )
+
+
+def apply_symlinks(plans, marker=None):
     """Create the targets, migrate content once, and relink."""
+    if marker and any(plan.migrate for plan in plans):
+        os.makedirs(os.path.dirname(marker), exist_ok=True)
+        with open(marker, "w"):
+            pass
     for plan in plans:
         existed = os.path.isdir(plan.target)
         os.makedirs(plan.target, exist_ok=True)
@@ -142,16 +180,19 @@ def apply_symlinks(plans):
         if plan.migrate:
             try:
                 _copy_no_clobber(plan.original, plan.target)
-            except OSError:
-                # A partial copy is survivable; refusing to boot over it is
-                # not.
-                pass
+            except OSError as exc:
+                raise RuntimeError(
+                    f"copying {plan.original} onto the volume failed: {exc}"
+                ) from exc
             shutil.rmtree(plan.original, ignore_errors=True)
         os.makedirs(os.path.dirname(plan.original) or "/", exist_ok=True)
         if os.path.lexists(plan.original):
             os.remove(plan.original)
         os.symlink(plan.target, plan.original)
         os.chmod(plan.target, 0o755)
+    if marker and os.path.exists(marker):
+        # A marker from an interrupted copy never gets here: check_volume refuses it.
+        os.remove(marker)
 
 
 # --- stamps -----------------------------------------------------------
@@ -391,7 +432,8 @@ def start_log_tail(env, logs=TAILED_LOGS):
 def main(env=None):
     env = os.environ if env is None else env
 
-    apply_symlinks(plan_symlinks())
+    check_volume()
+    apply_symlinks(plan_symlinks(), marker=FIRST_COPY_MARKER)
     ensure_uuid(env)
     write_stamps(env)
 
@@ -412,8 +454,8 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except (ValueError, RuntimeError) as exc:
-        # The two failures we can phrase better than a traceback can: an
-        # unsupported architecture and a failed init hook. Anything else
-        # keeps its traceback, which is what you want at 3am.
+        # The failures we can phrase better than a traceback can: an
+        # unsupported architecture, an unusable volume and a failed init hook.
+        # Anything else keeps its traceback, which is what you want at 3am.
         print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(1)

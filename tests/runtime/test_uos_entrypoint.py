@@ -80,6 +80,70 @@ def test_apply_is_idempotent(tmp_path):
     assert (target / "state").read_text() == "live\n"
 
 
+# --- the volume -------------------------------------------------------
+
+
+def app(directory, version):
+    path = directory / uos.APP_VERSION_FILE
+    path.parent.mkdir(parents=True)
+    path.write_text(version)
+
+
+@pytest.mark.parametrize(
+    "image,volume",
+    [("10.6.109.0-gabc", "10.6.109.0-gdef"), ("10.6.109.0-g1", "11.1.61.0-g2")],
+    ids=["same", "upgraded-in-place"],
+)
+def test_a_volume_no_older_than_the_image_is_accepted(tmp_path, image, volume):
+    app(tmp_path / "usr/lib/unifi", image)
+    app(tmp_path / "unifi/app", volume)
+    uos.check_volume(tmp_path)
+
+
+def test_a_new_volume_is_accepted(tmp_path):
+    app(tmp_path / "usr/lib/unifi", "11.1.61.0-g1")
+    uos.check_volume(tmp_path)
+
+
+@pytest.mark.parametrize("volume", ["10.6.109.0-g1", "11.1.9.0-g1"])
+def test_an_image_newer_than_its_volume_is_refused(tmp_path, volume):
+    app(tmp_path / "usr/lib/unifi", "11.1.61.0-g1")
+    app(tmp_path / "unifi/app", volume)
+    with pytest.raises(RuntimeError, match="older than this image's 11.1.61"):
+        uos.check_volume(tmp_path)
+
+
+def test_a_restarted_container_keeps_running_its_volume(tmp_path):
+    app(tmp_path / "unifi/app", "10.6.109.0-g1")
+    (tmp_path / "usr/lib").mkdir(parents=True)
+    (tmp_path / "usr/lib/unifi").symlink_to(tmp_path / "unifi/app")
+    uos.check_volume(tmp_path)
+
+
+def test_a_first_copy_that_fails_stops_the_boot_and_every_later_one(tmp_path, monkeypatch):
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data/state").write_text("x")
+    marker = str(tmp_path) + uos.FIRST_COPY_MARKER
+    plans = uos.plan_symlinks(root=tmp_path, links={"/data": "/unifi/data"})
+
+    def full(source, target):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(uos, "_copy_no_clobber", full)
+    with pytest.raises(RuntimeError, match="No space left"):
+        uos.apply_symlinks(plans, marker=marker)
+    assert (tmp_path / "data/state").read_text() == "x"
+    with pytest.raises(RuntimeError, match="did not finish"):
+        uos.check_volume(tmp_path)
+
+
+def test_a_finished_first_copy_leaves_no_marker(tmp_path):
+    (tmp_path / "data").mkdir()
+    plans = uos.plan_symlinks(root=tmp_path, links={"/data": "/unifi/data"})
+    uos.apply_symlinks(plans, marker=str(tmp_path) + uos.FIRST_COPY_MARKER)
+    uos.check_volume(tmp_path)
+
+
 # --- stamps -----------------------------------------------------------
 
 

@@ -391,6 +391,14 @@ container, taking the owner UUID from `GET /api/v2/info`. unifi-core has no
 API-key route of its own. The `-sim` variant seeds no key, having no UOS
 owner.
 
+## Data volumes on UniFi OS
+
+The Network application lives on the `/unifi` volume, so a newer image cannot
+upgrade it. A `unifi-os-server` container stops at boot, saying why, when the
+volume holds an older Network than the image, or when the first copy onto the
+volume did not finish. Use a new volume, or for a real upgrade the `-upgrade`
+variant.
+
 ## Using from test harnesses
 
 Set `UNIFI_TEST_REGISTRY_MIRROR` to a registry, with an optional path, to pull
