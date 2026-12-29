@@ -137,6 +137,31 @@ def reset_to_remote_branch(url, branch, token=None, repo=None):
     return str(commit.id)
 
 
+def others_commits(url, branch, identity, token=None, repo=None):
+    """Commits on the remote's `branch`, not on HEAD, that `identity` didn't write and commit."""
+    repo = repo or repository()
+    seen = f"refs/remotes/lane/{branch}"
+    if seen in repo.references:
+        repo.references.delete(seen)
+    remote = _anonymous_remote(repo, url)
+    callbacks = pygit2.RemoteCallbacks(pygit2.UserPass("oauth2", token) if token else None)
+    try:
+        # A wildcard, so that a branch the remote doesn't have is not an error.
+        parent = branch.rsplit("/", 1)[0]
+        remote.fetch([f"+refs/heads/{parent}/*:refs/remotes/lane/{parent}/*"], callbacks=callbacks)
+    except pygit2.GitError as exc:
+        raise GitError(f"could not fetch {branch} -> {exc}") from exc
+    if seen not in repo.references:
+        return []
+    walker = repo.walk(repo.references[seen].target)
+    walker.hide(repo.head.target)
+    return [
+        f"{str(c.id)[:7]} by {c.committer.name}"
+        for c in walker
+        if any((who.name, who.email) != identity for who in (c.author, c.committer))
+    ]
+
+
 def fetch_tags(url, token=None, repo=None):
     """Fetch every tag from `url` into this repository.
 

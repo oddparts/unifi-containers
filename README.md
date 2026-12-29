@@ -232,6 +232,10 @@ So the **version** comes from `unifi` and the **checksum** from
 the pin on a superseded release with nothing to say so: it has no 10.2.x record
 at all, though 10.2.105 was GA.
 
+The updaters own their `bump/` branches and rewrite them each night. A branch
+holding a commit someone else made is left alone and the run fails: merge or
+delete the branch.
+
 The version comes from the pins, the build number from the tags. So a bump is
 automatic — the updater rewrites the pin, and CI notices the pinned version has
 no tag yet and cuts build 1. A rebuild is deliberate:

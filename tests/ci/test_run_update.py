@@ -7,9 +7,10 @@ is recognised. A wrong base branch merges an RC into main.
 
 from datetime import datetime, timezone
 
+import pygit2
 import pytest
 
-from unifi_containers import update
+from unifi_containers import gitops, update
 
 
 def test_stable_lane_targets_main_with_the_network_files():
@@ -138,3 +139,71 @@ def test_the_old_lane_names_are_gone():
     for lane in ("uos", "rc"):
         with pytest.raises(ValueError):
             update.plan(lane, "6.0.30")
+
+
+# --- a person's commits on a bump branch ------------------------------
+
+
+def origin_with_a_bump_branch(tmp_path, author=None, committer=None):
+    """A bare remote with main, and a bump branch one commit ahead of it."""
+    bare = tmp_path / "origin.git"
+    pygit2.init_repository(str(bare), bare=True, initial_head="main")
+    work = pygit2.init_repository(str(tmp_path / "work"), initial_head="main")
+    bot = pygit2.Signature(*gitops.IDENTITY)
+    (tmp_path / "work" / "pins").write_text("1")
+    work.index.add("pins")
+    tree = work.index.write_tree()
+    base = work.create_commit("refs/heads/main", bot, bot, "base", tree, [])
+    work.create_commit(
+        "refs/heads/bump/network-2", author or bot, committer or bot, "bump", tree, [base]
+    )
+    remote = work.remotes.create("origin", str(bare))
+    remote.push(["refs/heads/main:refs/heads/main"])
+    remote.push(["refs/heads/bump/network-2:refs/heads/bump/network-2"])
+    return str(bare), work
+
+
+def run_the_lane(tmp_path, monkeypatch, url):
+    """run_lane against a real clone of `url`, proposing version 2."""
+    clone = pygit2.clone_repository(url, str(tmp_path / "clone"))
+    path = tmp_path / "clone" / "pins"
+
+    def bump():
+        path.write_text("2")
+        return "2"
+
+    monkeypatch.setitem(update.LANES, "stable", update.Lane(bump, "network", ("pins",), "main"))
+    monkeypatch.setattr(gitops, "repository", lambda: clone)
+    monkeypatch.setattr(gitops, "push_target", lambda: gitops.PushTarget(url, None))
+    monkeypatch.setattr(update, "open_pull", lambda client, bump, body: 1)
+
+    class Client:
+        def merge_when_green(self, number):
+            pass
+
+        def pull_opened_at(self, head):
+            return None
+
+    monkeypatch.setattr(update.forge.Forge, "from_env", classmethod(lambda cls: Client()))
+    return update.run_lane("stable")
+
+
+def tip(url):
+    return pygit2.Repository(url).references["refs/heads/bump/network-2"].peel(pygit2.Commit)
+
+
+@pytest.mark.parametrize("role", ["author", "committer"])
+def test_a_persons_commit_on_the_bump_branch_is_not_overwritten(tmp_path, monkeypatch, role):
+    person = pygit2.Signature("A Person", "person@example.com")
+    url, _ = origin_with_a_bump_branch(tmp_path, **{role: person})
+    theirs = tip(url).id
+    with pytest.raises(gitops.GitError, match="refusing to overwrite"):
+        run_the_lane(tmp_path, monkeypatch, url)
+    assert tip(url).id == theirs
+
+
+def test_the_updaters_own_bump_branch_is_replaced(tmp_path, monkeypatch):
+    url, _ = origin_with_a_bump_branch(tmp_path)
+    before = tip(url).id
+    assert run_the_lane(tmp_path, monkeypatch, url) == 0
+    assert tip(url).id != before

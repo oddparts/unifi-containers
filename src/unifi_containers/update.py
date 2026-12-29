@@ -163,6 +163,15 @@ def run_lane(lane):
 
     client = forge.Forge.from_env()
 
+    theirs = gitops.others_commits(
+        target.url, bump.branch, gitops.IDENTITY, token=target.token, repo=repo
+    )
+    if theirs:
+        raise gitops.GitError(
+            f"refusing to overwrite {bump.branch}, which has commits this updater did not make: "
+            f"{', '.join(theirs)}. Merge or delete the branch."
+        )
+
     gitops.checkout_new_branch(repo, bump.branch)
     gitops.commit(repo, bump.files, bump.title, gitops.signature(*gitops.IDENTITY))
 
