@@ -4,10 +4,11 @@ import io
 import json
 import tarfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from unifi_containers import make_migrated, testing
+from unifi_containers import make_migrated, make_seed, testing
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -188,3 +189,26 @@ def test_the_image_carries_the_devices_where_the_interface_label_says():
     assert devices["state_dir"] == testing.DEVICE_STATE_PATH
     assert devices["herder_request"] == f"{testing.DEVICE_STATE_PATH}/request.json"
     assert not testing.DEVICE_STATE_PATH.startswith(testing.runtime_contract()["data_volume"])
+
+
+def test_the_snapshot_leaves_the_firmware_download_behind(tmp_path, monkeypatch):
+    ran = []
+
+    def run(argv, stdout, check):
+        ran.append(argv)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(make_seed.subprocess, "run", run)
+    make_seed.snapshot("vol", tmp_path / "fixture.tgz", exclude=make_migrated.SNAPSHOT_EXCLUDE)
+    assert ran[0][-3:] == ["--exclude", "./data/unifi-core/firmware/*", "."]
+
+
+def test_a_snapshot_over_its_ceiling_fails_the_build(tmp_path):
+    path = tmp_path / "fixture.tgz"
+    with open(path, "wb") as handle:
+        handle.truncate(make_migrated.SNAPSHOT_LIMIT_MIB << 20)
+    assert make_migrated.check_size(path) == make_migrated.SNAPSHOT_LIMIT_MIB
+    with open(path, "ab") as handle:
+        handle.truncate((make_migrated.SNAPSHOT_LIMIT_MIB + 1) << 20)
+    with pytest.raises(make_migrated.CaptureError, match="over the 512 MiB ceiling"):
+        make_migrated.check_size(path)

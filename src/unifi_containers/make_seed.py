@@ -29,7 +29,7 @@ def discard(teardown):
         print(f"warning: cleanup failed: {exc}", file=sys.stderr)
 
 
-def snapshot(volume, out_path):
+def snapshot(volume, out_path, exclude=()):
     """Tar a volume to a file, renamed into place: a truncated seed.tgz still ADDs cleanly.
 
     A subprocess, not the SDK: docker-py buffers a container's stdout in memory
@@ -37,7 +37,10 @@ def snapshot(volume, out_path):
     """
     partial = out_path.with_name(out_path.name + ".partial")
     argv = ["docker", "run", "--rm", "-v", f"{volume}:/unifi", "alpine"]
-    argv += ["tar", "-czf", "-", "-C", "/unifi", "."]
+    argv += ["tar", "-czf", "-", "-C", "/unifi"]
+    for pattern in exclude:
+        argv += ["--exclude", pattern]
+    argv.append(".")
     with open(str(partial), "wb") as out:
         proc = subprocess.run(argv, stdout=out, check=False)
     if proc.returncode != 0:

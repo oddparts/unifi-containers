@@ -56,12 +56,18 @@ EMU_STATE_DIR = "/state"
 #: The inform key of an unadopted device.
 DEFAULT_AUTHKEY = "ba86f2bbe107c7c57eb5f2690775c712"
 
+#: A booted console downloads a UniFi OS update, 757 MB on amd64, which the
+#: image would otherwise copy into every consumer's volume.
+SNAPSHOT_EXCLUDE = ("./data/unifi-core/firmware/*",)
+#: The snapshot is about 360 MiB without that download and 1060 MiB with it.
+SNAPSHOT_LIMIT_MIB = 512
+
 #: unifi-emu names a device's state file for its MAC's hex digits.
 STATE_FILE = re.compile(r"^[0-9a-f]{12}\.json$")
 
 
 class CaptureError(Exception):
-    """The fleet's saved state cannot resume it on the console that was snapshotted."""
+    """The snapshot, or the fleet's saved state, is not fit to ship."""
 
 
 def steps(zbf, devices=0):
@@ -196,6 +202,17 @@ def write_devices(directory, states=None, request=None):
         (directory / "request.json").write_text(json.dumps(request, indent=2) + "\n")
 
 
+def check_size(path, limit_mib=SNAPSHOT_LIMIT_MIB):
+    """Raise when the snapshot outgrew its ceiling, most likely by another download."""
+    size = path.stat().st_size >> 20
+    if size > limit_mib:
+        raise CaptureError(
+            f"{path.name} is {size} MiB, over the {limit_mib} MiB ceiling: "
+            f"see what the console left on the volume"
+        )
+    return size
+
+
 def run_kwargs(contract):
     """docker-py run() keywords for the runtime contract the image publishes."""
     return {
@@ -300,7 +317,7 @@ def build(upgrade_image, out=None, zbf=False, emu_image=None, emu_env=None):
         print("==> clean stop + snapshot", flush=True)
         container.stop(timeout=STOP_TIMEOUT)
         out.parent.mkdir(parents=True, exist_ok=True)
-        snapshot(volume, out)
+        snapshot(volume, out, exclude=SNAPSHOT_EXCLUDE)
     finally:
         if emu_image:
             discard(lambda: client.containers.get(emu).remove(force=True, v=True))
@@ -308,5 +325,10 @@ def build(upgrade_image, out=None, zbf=False, emu_image=None, emu_env=None):
         discard(lambda: client.volumes.get(volume).remove(force=True))
         discard(lambda: client.networks.get(network).remove())
 
-    print(f"==> wrote {out} ({out.stat().st_size // (1 << 20)} MiB)")
+    try:
+        size = check_size(out)
+    except CaptureError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    print(f"==> wrote {out} ({size} MiB)")
     return 0
