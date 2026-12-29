@@ -28,7 +28,7 @@ LABEL org.opencontainers.image.source="https://github.com/oddparts/unifi-contain
       org.opencontainers.image.description="UniFi Network Application as a test target" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
-      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.licenses="LicenseRef-mixed" \
       org.unifi-containers.network-version="${NETWORK_VERSION}" \
       org.unifi-containers.interface='{"schema":1,"readiness":{"port":9099,"method":"GET","path":"/readyz","latched":false}}'
 

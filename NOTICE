@@ -1,0 +1,5 @@
+The MIT License in LICENSE covers the source code in this repository.
+
+It does not cover the container images built from it. They contain Ubiquiti
+software, under Ubiquiti's licence, and third-party packages under their own.
+See "What the images contain" in README.md.

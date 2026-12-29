@@ -12,6 +12,22 @@ simulation mode, testcontainers-friendly.
 Not production hosting. Runs anywhere standard OCI images run — Docker,
 Podman, Colima, Kubernetes.
 
+## What the images contain
+
+These images are mostly other people's software:
+
+- `unifi-network`: Ubuntu, OpenJDK, MongoDB Server and Ubiquiti's UniFi
+  Network Application, installed from Ubiquiti's `.deb`.
+- `unifi-os-server`: the root filesystem taken from Ubiquiti's UniFi OS Server
+  installer (Debian and the UniFi OS applications, with nginx, PostgreSQL,
+  MongoDB and RabbitMQ among their services) and the UniFi Network
+  Application. The `-upgrade` variant also carries a staged Network release,
+  and the `-migrated` variants a fixture site and emulated devices' state.
+
+The Ubiquiti software stays under Ubiquiti's licence and terms of service, and
+everything else under its own. Only the code in this repository is MIT
+licensed, so the images carry `LicenseRef-mixed` as their licence label.
+
 ## Images
 
 | Image | Product |
@@ -588,4 +604,5 @@ The module is versioned by `testkit/vX.Y.Z` git tags.
 - UniFi is a trademark of Ubiquiti Inc. This project is not affiliated with
   or endorsed by Ubiquiti.
 
-Project license: MIT.
+The code in this repository is MIT licensed. The images are not: see
+[What the images contain](#what-the-images-contain).
