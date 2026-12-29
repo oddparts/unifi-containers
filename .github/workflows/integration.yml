@@ -22,6 +22,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
+env:
+  # A repository variable that points the image tests at a registry mirror.
+  UNIFI_TEST_REGISTRY_MIRROR: ${{ vars.UNIFI_TEST_REGISTRY_MIRROR }}
+
 jobs:
   # Job ids are status-check names: main's branch protection (infra tofu)
   # requires `integration / unifi-os`, so it keeps its pre-rename id.

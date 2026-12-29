@@ -23,6 +23,8 @@ permissions:
   packages: write
 
 env:
+  # A repository variable that points the image tests at a registry mirror.
+  UNIFI_TEST_REGISTRY_MIRROR: ${{ vars.UNIFI_TEST_REGISTRY_MIRROR }}
   IMAGE: ghcr.io/oddparts/unifi-os-server
   # Its own staging package, so a network10 release running at the same time
   # cannot delete this one's per-arch images out from under it.

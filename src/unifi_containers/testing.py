@@ -190,6 +190,19 @@ def interface(variant: str) -> dict[str, Any]:
 # --- image pins -------------------------------------------------------
 
 
+#: testkit's variable, so one setting moves both harnesses to a mirror.
+MIRROR_ENV = "UNIFI_TEST_REGISTRY_MIRROR"
+
+
+def mirrored(ref: str) -> str:
+    """`ref` with its registry replaced by MIRROR_ENV. A ref naming none is unchanged."""
+    mirror = os.environ.get(MIRROR_ENV, "").rstrip("/")
+    host, slash, rest = ref.partition("/")
+    if not mirror or not slash or not ("." in host or ":" in host or host == "localhost"):
+        return ref
+    return f"{mirror}/{rest}"
+
+
 def _pin(variable: str, default: str | None) -> str | None:
     """An image tag, overridable so a workflow can point a test at a just-built tag.
 
@@ -198,7 +211,7 @@ def _pin(variable: str, default: str | None) -> str | None:
     out.
     """
     value = os.environ.get(variable) or default
-    return None if value == "none" else value
+    return None if value is None or value == "none" else mirrored(value)
 
 
 NETWORK_IMAGE = _pin("UNIFI_TEST_NETWORK_IMAGE", "ghcr.io/oddparts/unifi-network:10.6.109")

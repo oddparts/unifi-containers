@@ -393,6 +393,14 @@ owner.
 
 ## Using from test harnesses
 
+Set `UNIFI_TEST_REGISTRY_MIRROR` to a registry, with an optional path, to pull
+from a private mirror: `testkit` and this repository's Python harness then
+replace the registry of every image ref that names one, so
+`ghcr.io/oddparts/unifi-network` becomes
+`<mirror>/oddparts/unifi-network`. In CI here it is a repository variable.
+Refs with no registry in them, such as a Docker Hub base image, are left to the
+docker daemon's own mirror settings.
+
 Every image's healthcheck proves the surfaces a harness actually uses are
 live, not merely that the port is open: a real JSON login, the v2 API (which
 5xxs for a window after login works, while zone-based-firewall defaults

@@ -245,6 +245,7 @@ def build(upgrade_image, out=None, zbf=False, emu_image=None, emu_env=None):
     until something informs as them again, which that state lets it do.
     """
     out = DEFAULT_OUT if out is None else Path(out)
+    emu_image = emu_image and testing.mirrored(emu_image)
     devices_dir = out.parent / "devices"
     write_devices(devices_dir)
     name = f"migratedgen-{os.getpid()}"
