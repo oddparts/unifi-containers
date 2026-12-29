@@ -153,3 +153,80 @@ func TestDiagnoseShowsDockersVerdict(t *testing.T) {
 		t.Error("a long probe output was logged whole")
 	}
 }
+
+func TestStartupTimeoutIsTheStandaloneOnes(t *testing.T) {
+	long := Options{StartupTimeout: time.Hour}
+	for name, tc := range map[string]struct {
+		img  imageConfig
+		opts Options
+		want time.Duration
+	}{
+		"standalone default": {networkImage(), Options{}, standaloneStartup},
+		"standalone set":     {networkImage(), long, time.Hour},
+		"console":            {consoleImage(), long, 13 * time.Minute},
+	} {
+		s, err := specFor(tc.img)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.override(tc.opts)
+		if s.startup != tc.want {
+			t.Errorf("%s: startup %s, want %s", name, s.startup, tc.want)
+		}
+	}
+	if got := (Options{}).bootLimit(); got != UOSBoot {
+		t.Errorf("default boot limit %s, want %s", got, UOSBoot)
+	}
+	if got := long.bootLimit(); got != PullAllowance+time.Hour {
+		t.Errorf("boot limit %s does not outlast the startup timeout", got)
+	}
+}
+
+// keyed is a container whose log and key file a failed boot reads.
+type keyed struct {
+	stateOnly
+	log, key string
+}
+
+func (k keyed) Logs(context.Context) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader(k.log)), nil
+}
+
+func (k keyed) CopyFileFromContainer(context.Context, string) (io.ReadCloser, error) {
+	return io.NopCloser(strings.NewReader(k.key + "\n")), nil
+}
+
+func TestDiagnoseMasksSecrets(t *testing.T) {
+	var got strings.Builder
+	c := &Controller{
+		Interface: Interface{APIKeyFile: "/unifi/api-key"},
+		opts: Options{
+			Env: map[string]string{
+				"UOS_ADMIN_PASS": "hunter2-hunter2", "UOS_ADMIN_USER": "plain-username",
+				"UOS_API_KEY_FILE": "/unifi/api-key",
+			},
+			Secrets: []string{"caller-held-secret"},
+			Logf:    func(f string, a ...any) { fmt.Fprintf(&got, f+"\n", a...) },
+		},
+		Container: keyed{
+			stateOnly: stateOnly{st: &container.State{Health: &container.Health{
+				Log: []*container.HealthcheckResult{{Output: "probe saw minted-api-key-value"}},
+			}}},
+			key: "minted-api-key-value",
+			log: "reusing minted-api-key-value from /unifi/api-key\n" +
+				"login plain-username hunter2-hunter2 caller-held-secret\n",
+		},
+	}
+	c.diagnose(t.Context())
+
+	for _, secret := range []string{"minted-api-key-value", "hunter2-hunter2", "caller-held-secret"} {
+		if strings.Contains(got.String(), secret) {
+			t.Errorf("diagnostics show %q:\n%s", secret, &got)
+		}
+	}
+	for _, want := range []string{"probe saw [redacted]", "plain-username [redacted] [redacted]", "from /unifi/api-key"} {
+		if !strings.Contains(got.String(), want) {
+			t.Errorf("diagnostics lack %q:\n%s", want, &got)
+		}
+	}
+}

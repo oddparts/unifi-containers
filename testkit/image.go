@@ -131,6 +131,13 @@ type spec struct {
 	startup                 time.Duration
 }
 
+// override applies the caller's timeout, which only a standalone image takes.
+func (s *spec) override(o Options) {
+	if s.runtime == nil && o.StartupTimeout > 0 {
+		s.startup = o.StartupTimeout
+	}
+}
+
 // label decodes a versioned JSON label. Unknown keys are ignored: the published
 // schemas add fields without a bump.
 func label(labels map[string]string, name string, into any) error {

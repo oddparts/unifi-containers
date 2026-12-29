@@ -29,6 +29,12 @@ type Options struct {
 	// Image is the ref to boot, required. Pin it by digest: the tags slide.
 	Image string
 	Env   map[string]string
+	// StartupTimeout is a standalone image's wait for readiness, 5m when zero.
+	// Run's caller sizes its context to PullAllowance plus this.
+	StartupTimeout time.Duration
+	// Secrets are masked in boot-failure diagnostics, as are the API key and the
+	// values of Env that are named as secrets.
+	Secrets []string
 	// Logf receives progress and failure diagnostics; nil means log.Printf.
 	Logf func(format string, args ...any)
 }
@@ -65,6 +71,11 @@ func (o Options) logf(format string, args ...any) {
 	log.Printf(format, args...)
 }
 
+// bootLimit bounds a boot that Start or Shared runs.
+func (o Options) bootLimit() time.Duration {
+	return max(UOSBoot, PullAllowance+o.StartupTimeout)
+}
+
 // Run boots the image on a docker network of its own and returns once its
 // readiness endpoint answers. The caller must Terminate the result. With
 // UNIFI_TEST_KEEP set, Terminate and failure cleanup leave everything in place;
@@ -81,6 +92,7 @@ func Run(ctx context.Context, opts Options) (_ *Controller, err error) {
 		return nil, fmt.Errorf("testkit: image %s: %w", ref, err)
 	}
 	s, err := specFor(img)
+	s.override(opts)
 	if err != nil {
 		return nil, fmt.Errorf("testkit: image %s: %w", ref, err)
 	}
@@ -311,10 +323,10 @@ func (c *Controller) Terminate(ctx context.Context) error {
 
 // Start is Run for a test: it skips when docker is unreachable (never with
 // UNIFI_TEST_REQUIRE set), fails on any boot error and terminates on cleanup.
-// It bounds the boot by UOSBoot, so create the test's work context after it.
+// It bounds the boot by UOSBoot, or by a longer StartupTimeout, so create the test's work context after it.
 func Start(t testing.TB, opts Options) *Controller {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), UOSBoot)
+	ctx, cancel := context.WithTimeout(t.Context(), opts.bootLimit())
 	defer cancel()
 	skipWithoutDocker(ctx, t)
 	if opts.Logf == nil {
@@ -420,13 +432,14 @@ func (c *Controller) diagnose(ctx context.Context) {
 	if c.Container == nil {
 		return
 	}
+	redact := c.redactor(ctx)
 	if st, err := c.Container.State(ctx); err == nil {
 		c.opts.logf("container state: %s, exit code %d, OOM-killed %t, started %s",
 			st.Status, st.ExitCode, st.OOMKilled, st.StartedAt)
 		if h := st.Health; h != nil {
 			c.opts.logf("health: %s, failing streak %d", h.Status, h.FailingStreak)
 			for _, r := range h.Log {
-				out := strings.TrimSpace(r.Output)
+				out := redact(strings.TrimSpace(r.Output))
 				out = out[max(0, len(out)-2<<10):]
 				c.opts.logf("probe %s (%s): exit %d: %s", r.Start.UTC().Format(time.RFC3339),
 					r.End.Sub(r.Start).Round(time.Millisecond), r.ExitCode, out)
@@ -434,7 +447,7 @@ func (c *Controller) diagnose(ctx context.Context) {
 		}
 	}
 	if rc, err := c.Container.Logs(ctx); err == nil {
-		c.logTail("container log", rc)
+		c.logTail("container log", rc, redact)
 		rc.Close()
 	}
 	// A console logs to files and the journal, not to the container's output.
@@ -444,17 +457,60 @@ func (c *Controller) diagnose(ctx context.Context) {
 			{"journalctl", "-p", "warning", "-n", "40", "--no-pager"},
 		} {
 			if _, out, err := c.Container.Exec(ctx, cmd, tcexec.Multiplexed()); err == nil {
-				c.logTail(strings.Join(cmd, " "), out)
+				c.logTail(strings.Join(cmd, " "), out, redact)
 			}
 		}
 	}
 }
 
-func (c *Controller) logTail(what string, r io.Reader) {
-	raw, err := io.ReadAll(r)
-	if err != nil || len(raw) == 0 {
+// minSecret keeps a short password such as "admin" from masking half the log.
+const minSecret = 8
+
+// redactor masks the secrets a failing boot can print.
+func (c *Controller) redactor(ctx context.Context) func(string) string {
+	secrets := append([]string{c.APIKey}, c.opts.Secrets...)
+	for name, value := range c.opts.Env {
+		if secretName(name) {
+			secrets = append(secrets, value)
+		}
+	}
+	// A boot that failed early has not read the key the console may have minted.
+	if path := c.Interface.APIKeyFile; path != "" {
+		if rc, err := c.Container.CopyFileFromContainer(ctx, path); err == nil {
+			defer rc.Close()
+			if raw, err := io.ReadAll(rc); err == nil {
+				secrets = append(secrets, strings.TrimSpace(string(raw)))
+			}
+		}
+	}
+	// Longest first, so a secret inside another cannot leave the rest showing.
+	slices.SortFunc(secrets, func(a, b string) int { return len(b) - len(a) })
+	var pairs []string
+	for _, s := range secrets {
+		if len(s) >= minSecret {
+			pairs = append(pairs, s, "[redacted]")
+		}
+	}
+	return strings.NewReplacer(pairs...).Replace
+}
+
+func secretName(name string) bool {
+	if strings.HasSuffix(name, "_FILE") || strings.HasSuffix(name, "_NAME") {
+		return false
+	}
+	name = strings.ToUpper(name)
+	return slices.ContainsFunc([]string{"PASS", "SECRET", "TOKEN", "KEY"}, func(word string) bool {
+		return strings.Contains(name, word)
+	})
+}
+
+func (c *Controller) logTail(what string, r io.Reader, redact func(string) string) {
+	all, err := io.ReadAll(r)
+	if err != nil || len(all) == 0 {
 		return
 	}
+	// Before the cut, which could otherwise leave part of a secret.
+	raw := redact(string(all))
 	const tail = 16 << 10
 	if len(raw) > tail {
 		raw = raw[len(raw)-tail:]

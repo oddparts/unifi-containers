@@ -76,7 +76,7 @@ func (s *Shared) Controller(t testing.TB) *Controller {
 		}
 		opts := s.Options
 		// Outlives the test that triggered it, so it cannot log through t.
-		boot, cancel := context.WithTimeout(context.Background(), UOSBoot)
+		boot, cancel := context.WithTimeout(context.Background(), opts.bootLimit())
 		defer cancel()
 		s.c, s.err = run(boot, opts)
 	})
