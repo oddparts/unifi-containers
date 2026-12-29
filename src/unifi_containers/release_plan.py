@@ -43,6 +43,9 @@ def plan(git_tag, tags, pinned_lookup=pins.pinned_version, app_lookup=pins.pinne
         )
 
     network = app_lookup(rel.product)
+    refused = pins.wrong_major(rel.product, network)
+    if refused:
+        raise ValueError(f"{git_tag}: {refused}")
     # Raises before anything is built when a UniFi OS pin has no app version,
     # rather than after, when the push targets turn out to be unnameable.
     release.version_prefix(rel, network)

@@ -364,3 +364,10 @@ def test_the_network11_lane_pins_its_own_file():
 
     assert pins.pin_file("uos-network11") == "unifi-os/pins-network11.env"
     assert pins.pinned_version("uos-network11") == "6.0.24"
+
+
+def test_a_network11_pin_cannot_be_published_as_network10():
+    with pytest.raises(ValueError, match="Network 10 only"):
+        plan_script.plan(
+            "uos-network10/6.0.24-1", [], pinned_lookup=pinned, app_lookup=lambda p: "11.1.61"
+        )

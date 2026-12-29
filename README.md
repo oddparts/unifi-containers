@@ -80,6 +80,10 @@ dpkg version, e.g. `10.6.109-36013-1`. At runtime it is in `stat/sysinfo`.
 | Simulation | `N.N.N-uosX.Y.Z-sim`, `network10-sim` |
 | Seeded | `N.N.N-uosX.Y.Z-seeded`, `network10-seeded` |
 
+The `network10` lane publishes Network 10 only. Once a UniFi OS installer
+bundles 11, the updater leaves the pins where they are, and `verify-pins` and
+`release-plan` refuse an 11 pin, so the lane stays on its last 10.x release.
+
 ### Network 11
 
 Network 11 needs UniFi OS 6, and Ubiquiti publishes no standalone Network 11

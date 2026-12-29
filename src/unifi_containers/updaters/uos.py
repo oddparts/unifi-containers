@@ -254,6 +254,11 @@ def bump(write=False, repo_root=Path("."), opener=open_ranged):
     if not Version(amd64.version) > Version(current):
         return None
     app = bundled_app_pair(amd64.url, arm64.url, opener=opener)
+    refused = pinfile.wrong_major("uos-network10", app)
+    if refused:
+        # Not a failure: the lane stays on its last 10.x release from here on.
+        print(f"UniFi OS {amd64.version} stays unpinned: {refused}", file=sys.stderr)
+        return None
     if write:
         text = rewrite_pins(pins_path.read_text(), amd64.version, amd64, arm64)
         pins_path.write_text(_sub_pin(text, "UOS_APP_VERSION", app))
@@ -339,6 +344,11 @@ def verify(repo_root=Path("."), pins_file=PINS):
             print(
                 f"FAIL: {key} in {pins_file} is not a full dpkg version: {app!r}", file=sys.stderr
             )
+            return 1
+    if pins_file == PINS:
+        refused = pinfile.wrong_major("uos-network10", pins["UOS_APP_VERSION"])
+        if refused:
+            print(f"FAIL: {pins_file}: {refused}", file=sys.stderr)
             return 1
     if pins_file == NETWORK11_PINS:
         app_url = pins.get("UOS_APP_URL", "")

@@ -437,3 +437,30 @@ def test_an_unreadable_package_still_yields_a_body(monkeypatch):
 
     body = updater.network11_pr_body("11.1.61-38169-1", opener=opener)
     assert "could not be read: connection reset" in body
+
+
+# --- the network10 lane stays on Network 10 ---------------------------
+
+
+def test_an_installer_bundling_network_11_freezes_the_network10_lane(tmp_path, monkeypatch, capsys):
+    repo = network10_repo(tmp_path)
+    before = (repo / "unifi-os" / "pins-network10.env").read_text()
+    answers = iter([AMD64, ARM64])
+    monkeypatch.setattr(updater, "fetch", lambda url: next(answers))
+    monkeypatch.setattr(updater, "bundled_app_pair", lambda *a, **k: "11.1.61-38169-1")
+
+    assert updater.bump(write=True, repo_root=repo) is None
+    assert (repo / "unifi-os" / "pins-network10.env").read_text() == before
+    assert "Network 10 only" in capsys.readouterr().err
+
+
+def test_verify_refuses_a_network11_app_in_the_network10_pins(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(updater, "url_exists", lambda url: True)
+    (tmp_path / "unifi-os").mkdir()
+    path = tmp_path / updater.PINS
+    pins = (REPO_ROOT / updater.PINS).read_text()
+    path.write_text(pins)
+    assert updater.verify(tmp_path) == 0
+    path.write_text(re.sub(r"(?m)^UOS_APP_VERSION=.*$", "UOS_APP_VERSION=11.1.61-38169-1", pins))
+    assert updater.verify(tmp_path) == 1
+    assert "Network 10 only" in capsys.readouterr().err

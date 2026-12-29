@@ -24,6 +24,13 @@ UOS_KEY = "UOS_VERSION"
 UOS_APP_KEY = "UOS_APP_VERSION"
 
 
+def wrong_major(product, app):
+    """Why `product` cannot ship Network `app`, or None when it can."""
+    if product == "uos-network10" and not (app or "").startswith("10."):
+        return f"the network10 lane publishes Network 10 only, not {app!r}"
+    return None
+
+
 def pkgurl_version(dockerfile_text):
     """The Network version a Dockerfile pins, or None."""
     url = PKGURL_RE.search(dockerfile_text or "")
