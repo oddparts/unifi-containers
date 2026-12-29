@@ -7,6 +7,7 @@ without anything in the pipeline seeing it. actionlint catches this for
 .github/workflows; the one workflow directory serves both servers.
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -55,3 +56,12 @@ def test_the_loader_would_actually_catch_one():
     assert yaml.safe_load(duplicated) == {"steps": {"b": 2}}
     with pytest.raises(AssertionError, match="duplicate key"):
         yaml.load(duplicated, Loader=_NoDuplicates)
+
+
+@pytest.mark.parametrize(
+    "path", sorted(CI_FILES[0].parent.glob("*-release.yml")), ids=lambda p: p.name
+)
+def test_release_actions_are_pinned_to_commits(path):
+    actions = re.findall(r"uses: (\S+)", path.read_text())
+    assert actions
+    assert [a for a in actions if not re.search(r"@[0-9a-f]{40}$", a)] == []
