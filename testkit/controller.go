@@ -17,6 +17,7 @@ import (
 	"github.com/moby/moby/api/types/container"
 	"github.com/testcontainers/testcontainers-go"
 	tcexec "github.com/testcontainers/testcontainers-go/exec"
+	tclog "github.com/testcontainers/testcontainers-go/log"
 	"github.com/testcontainers/testcontainers-go/network"
 )
 
@@ -41,7 +42,7 @@ type Options struct {
 
 // Controller is a running, ready controller.
 type Controller struct {
-	// Image is the ref that was booted, after Mirror.
+	// Image is the ref that was booted, after Mirror. It can name a private mirror.
 	Image string
 	// BaseURL is the Network API. On a UniFi OS console it includes the
 	// /proxy/network prefix and RootURL is the console, where SSO login lives.
@@ -64,11 +65,11 @@ type Controller struct {
 }
 
 func (o Options) logf(format string, args ...any) {
-	if o.Logf != nil {
-		o.Logf(format, args...)
-		return
+	to := o.Logf
+	if to == nil {
+		to = log.Printf
 	}
-	log.Printf(format, args...)
+	to("%s", hideMirror(fmt.Sprintf(format, args...)))
 }
 
 // bootLimit bounds a boot that Start or Shared runs.
@@ -85,16 +86,20 @@ func Run(ctx context.Context, opts Options) (_ *Controller, err error) {
 		return nil, errors.New("testkit: Options.Image is required")
 	}
 	ref := Mirror(opts.Image)
-	opts.logf("controller image: %s", ref)
+	opts.logf("controller image: %s", opts.Image)
+	defer func() { err = hide(err) }()
 
 	img, err := pullAndInspect(ctx, ref)
 	if err != nil {
-		return nil, fmt.Errorf("testkit: image %s: %w", ref, err)
+		return nil, fmt.Errorf("testkit: image %s: %w", opts.Image, err)
+	}
+	if img.digest != "" {
+		opts.logf("controller image digest: %s", img.digest)
 	}
 	s, err := specFor(img)
 	s.override(opts)
 	if err != nil {
-		return nil, fmt.Errorf("testkit: image %s: %w", ref, err)
+		return nil, fmt.Errorf("testkit: image %s: %w", opts.Image, err)
 	}
 
 	c := &Controller{Image: ref, Site: "default", Interface: s.iface, Labels: img.labels, spec: s, opts: opts}
@@ -119,7 +124,10 @@ func Run(ctx context.Context, opts Options) (_ *Controller, err error) {
 
 	req := request(ref, c.Network, opts.Env, s)
 	c.Container, err = retryDocker(ctx, opts, "container", func() (testcontainers.Container, error) {
-		got, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{ContainerRequest: req})
+		got, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+			ContainerRequest: req,
+			Logger:           scrubbed{tclog.Default()},
+		})
 		if err != nil && got != nil {
 			// Docker made it but its setup failed, most often in the reaper.
 			rm, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -162,7 +170,8 @@ func request(ref, networkName string, env map[string]string, s spec) testcontain
 
 // Refresh waits for readiness and re-reads what a restart or an upgrade can
 // change: published ports, the address and the API key.
-func (c *Controller) Refresh(ctx context.Context) error {
+func (c *Controller) Refresh(ctx context.Context) (err error) {
+	defer func() { err = hide(err) }()
 	host, err := c.Container.Host(ctx)
 	if err != nil {
 		return fmt.Errorf("testkit: container host: %w", err)
@@ -181,7 +190,7 @@ func (c *Controller) Refresh(ctx context.Context) error {
 		return err
 	}
 	if err := waitReady(ctx, "http://"+ready+r.Path, c.spec.startup, c.running); err != nil {
-		return fmt.Errorf("testkit: %s: %w", c.Image, err)
+		return fmt.Errorf("testkit: %s: %w", c.opts.Image, err)
 	}
 
 	api, err := mapped(c.spec.apiPort)
@@ -367,7 +376,7 @@ func skipWithoutDocker(ctx context.Context, t testing.TB) {
 // pullAndInspect reads the image's config, pulling it first if the daemon does
 // not hold it: the labels decide how the container is created.
 func pullAndInspect(ctx context.Context, ref string) (imageConfig, error) {
-	provider, err := testcontainers.NewDockerProvider()
+	provider, err := testcontainers.NewDockerProvider(testcontainers.WithLogger(scrubbed{tclog.Default()}))
 	if err != nil {
 		return imageConfig{}, err
 	}
@@ -390,6 +399,9 @@ func pullAndInspect(ctx context.Context, ref string) (imageConfig, error) {
 		img.exposed = append(img.exposed, port)
 	}
 	slices.Sort(img.exposed)
+	if len(got.RepoDigests) > 0 {
+		_, img.digest, _ = strings.Cut(got.RepoDigests[0], "@")
+	}
 	if hc := got.Config.Healthcheck; hc != nil && len(hc.Test) > 0 && hc.Test[0] != "NONE" {
 		img.healthWindow = healthWindow(hc.StartPeriod, hc.Interval, hc.Timeout, hc.Retries)
 	}

@@ -294,3 +294,43 @@ func TestDiagnoseReadsABoundedLogAndMasksASecretAtTheCut(t *testing.T) {
 		t.Errorf("printed %d bytes, want about 16 KiB", n)
 	}
 }
+
+// pulled is a console whose daemon names the mirror in what it says.
+func TestRunKeepsTheMirrorOutOfMessages(t *testing.T) {
+	t.Setenv(MirrorEnv, "mirror.internal:5000/ghcr")
+	var got strings.Builder
+	opts := Options{Logf: func(f string, a ...any) { fmt.Fprintf(&got, f+"\n", a...) }}
+	opts.logf("create container failed: %v", errors.New("no such image mirror.internal:5000/ghcr/x/y"))
+	tclog := scrubbed{to: testLogger(func(f string, a ...any) { fmt.Fprintf(&got, f+"\n", a...) })}
+	tclog.Printf("No image auth found for %s", "mirror.internal:5000")
+	wrapped := hide(fmt.Errorf("pull mirror.internal:5000/ghcr/x/y: %w", context.DeadlineExceeded))
+	if !errors.Is(wrapped, context.DeadlineExceeded) {
+		t.Error("the cause is lost")
+	}
+	fmt.Fprintln(&got, wrapped)
+	if strings.Contains(got.String(), "mirror.internal") {
+		t.Errorf("the mirror is named:\n%s", &got)
+	}
+}
+
+type testLogger func(string, ...any)
+
+func (l testLogger) Printf(f string, a ...any) { l(f, a...) }
+
+func TestRunNamesTheImageAsTheCallerDid(t *testing.T) {
+	t.Setenv(MirrorEnv, "mirror.internal:5000")
+	// No daemon, so the boot fails after naming its image.
+	t.Setenv("DOCKER_HOST", "tcp://127.0.0.1:1")
+	var got strings.Builder
+	_, err := Run(t.Context(), Options{
+		Image: "ghcr.io/oddparts/unifi-network:1",
+		Logf:  func(f string, a ...any) { fmt.Fprintf(&got, f+"\n", a...) },
+	})
+	if err == nil {
+		t.Fatal("booted with no daemon")
+	}
+	fmt.Fprintln(&got, err)
+	if s := got.String(); strings.Contains(s, "mirror.internal") || !strings.Contains(s, "ghcr.io/oddparts/unifi-network:1") {
+		t.Errorf("got:\n%s", s)
+	}
+}

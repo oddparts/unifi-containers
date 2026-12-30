@@ -598,7 +598,7 @@ creation themselves, so create the test's work context after the call. Around
 
 | Setting | Effect |
 |---|---|
-| `UNIFI_TEST_REGISTRY_MIRROR` | pull from this registry (and path prefix) instead of the one in the ref |
+| `UNIFI_TEST_REGISTRY_MIRROR` | pull from this registry (and path prefix) instead of the one in the ref; testkit's messages do not name it |
 | `UNIFI_TEST_SHARED_CONTROLLER` | `testkit.Shared` boots one controller and gives each test its own site, made by your `SiteProvisioner` |
 | `UNIFI_TEST_REQUIRE` | fail instead of skipping when docker is unreachable |
 | `UNIFI_TEST_KEEP` | leave containers and networks running; also set `TESTCONTAINERS_RYUK_DISABLED=true`, or testcontainers' reaper removes them when the test binary exits |

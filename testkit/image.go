@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/moby/moby/api/types/container"
+	tclog "github.com/testcontainers/testcontainers-go/log"
 )
 
 const (
@@ -52,6 +53,36 @@ func Mirror(ref string) string {
 		return ref
 	}
 	return mirror + "/" + rest
+}
+
+// hideMirror replaces the mirror's address in s: it is often a private host,
+// and what testkit says ends up in public CI logs.
+func hideMirror(s string) string {
+	mirror := strings.TrimRight(os.Getenv(MirrorEnv), "/")
+	if mirror == "" {
+		return s
+	}
+	host, _, _ := strings.Cut(mirror, "/")
+	return strings.NewReplacer(mirror, "<mirror>", host, "<mirror>").Replace(s)
+}
+
+type hidden struct{ err error }
+
+func (h hidden) Error() string { return hideMirror(h.err.Error()) }
+func (h hidden) Unwrap() error { return h.err }
+
+func hide(err error) error {
+	if err == nil {
+		return nil
+	}
+	return hidden{err}
+}
+
+// scrubbed is testcontainers' logger, which names images and registries too.
+type scrubbed struct{ to tclog.Logger }
+
+func (l scrubbed) Printf(format string, args ...any) {
+	l.to.Printf("%s", hideMirror(fmt.Sprintf(format, args...)))
 }
 
 // Interface is the org.unifi-containers.interface label: what a harness may
@@ -118,6 +149,7 @@ type imageConfig struct {
 	labels  map[string]string
 	env     []string
 	exposed []string // "8443/tcp"
+	digest  string   // the registry's, empty for a local build
 	// healthWindow is how long Docker allows the image before calling it
 	// unhealthy; zero when it declares no healthcheck.
 	healthWindow time.Duration
