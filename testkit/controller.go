@@ -33,6 +33,9 @@ type Options struct {
 	// StartupTimeout is a standalone image's wait for readiness, 5m when zero.
 	// Run's caller sizes its context to PullAllowance plus this.
 	StartupTimeout time.Duration
+	// Memory in bytes and CPUs limit the container; zero is no limit.
+	Memory int64
+	CPUs   float64
 	// Secrets are masked in boot-failure diagnostics, as are the API key and the
 	// values of Env that are named as secrets, public defaults apart.
 	Secrets []string
@@ -159,8 +162,11 @@ func request(ref, networkName string, env map[string]string, s spec) testcontain
 		Env:          env,
 		ExposedPorts: ports,
 		// Exactly one network, so the container has one address to advertise.
-		Networks:           []string{networkName},
-		HostConfigModifier: s.runtime.apply,
+		Networks: []string{networkName},
+		HostConfigModifier: func(hc *container.HostConfig) {
+			s.runtime.apply(hc)
+			hc.Memory, hc.NanoCPUs = s.memory, s.nanoCPUs
+		},
 	}
 	if s.runtime != nil && s.runtime.StopSignal != "" {
 		req.ConfigModifier = func(cfg *container.Config) { cfg.StopSignal = s.runtime.StopSignal }

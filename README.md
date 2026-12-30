@@ -595,6 +595,7 @@ is refreshed nightly by `unifi-containers update pins`.
 `Start`, `Shared.Private` and `Shared.Controller` bound the boot and site
 creation themselves, so create the test's work context after the call. Around
 `Run`, size the context as `testkit.StandaloneBoot` or `testkit.UOSBoot`.
+`Options.Memory` (bytes) and `Options.CPUs` limit the container.
 
 | Setting | Effect |
 |---|---|

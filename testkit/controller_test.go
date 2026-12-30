@@ -317,6 +317,19 @@ type testLogger func(string, ...any)
 
 func (l testLogger) Printf(f string, a ...any) { l(f, a...) }
 
+func TestOptionsLimitTheContainer(t *testing.T) {
+	s, err := specFor(networkImage())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.override(Options{Memory: 4 << 30, CPUs: 1.5})
+	hc := &container.HostConfig{}
+	request("ref", "net", nil, s).HostConfigModifier(hc)
+	if hc.Memory != 4<<30 || hc.NanoCPUs != 1_500_000_000 {
+		t.Errorf("memory %d, nano CPUs %d", hc.Memory, hc.NanoCPUs)
+	}
+}
+
 func TestRunNamesTheImageAsTheCallerDid(t *testing.T) {
 	t.Setenv(MirrorEnv, "mirror.internal:5000")
 	// No daemon, so the boot fails after naming its image.

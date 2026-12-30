@@ -161,10 +161,13 @@ type spec struct {
 	// apiPort and scheme reach the Network API; prefix is the console's path to it.
 	apiPort, scheme, prefix string
 	startup                 time.Duration
+	memory, nanoCPUs        int64
 }
 
-// override applies the caller's timeout, which only a standalone image takes.
+// override applies the caller's limits, and the timeout, which only a standalone
+// image takes.
 func (s *spec) override(o Options) {
+	s.memory, s.nanoCPUs = o.Memory, int64(o.CPUs*1e9)
 	if s.runtime == nil && o.StartupTimeout > 0 {
 		s.startup = o.StartupTimeout
 	}
