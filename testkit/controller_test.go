@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -228,5 +229,68 @@ func TestDiagnoseMasksSecrets(t *testing.T) {
 		if !strings.Contains(got.String(), want) {
 			t.Errorf("diagnostics lack %q:\n%s", want, &got)
 		}
+	}
+}
+
+func TestDiagnoseMasksShortSecrets(t *testing.T) {
+	var got strings.Builder
+	c := &Controller{
+		opts: Options{
+			Env:     map[string]string{"UOS_ADMIN_PASS": "pw7char", "UOS_SEED_API_KEY": "true"},
+			Secrets: []string{"s3cr"},
+			Logf:    func(f string, a ...any) { fmt.Fprintf(&got, f+"\n", a...) },
+		},
+		Container: keyed{stateOnly: stateOnly{st: &container.State{}}, log: "login pw7char s3cr true\n"},
+	}
+	c.diagnose(t.Context())
+	if !strings.Contains(got.String(), "login [redacted] [redacted] true") {
+		t.Errorf("diagnostics:\n%s", &got)
+	}
+}
+
+// noisy is a container with a log far larger than what a failed boot prints.
+type noisy struct {
+	stateOnly
+	log func() io.Reader
+}
+
+func (n noisy) Logs(context.Context) (io.ReadCloser, error) { return io.NopCloser(n.log()), nil }
+
+// xs is an endless run of one byte.
+type xs struct{}
+
+func (xs) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 'x'
+	}
+	return len(p), nil
+}
+
+func TestDiagnoseReadsABoundedLogAndMasksASecretAtTheCut(t *testing.T) {
+	const secret = "a-secret-that-straddles-the-tail-boundary"
+	var got strings.Builder
+	c := &Controller{
+		opts: Options{
+			Secrets: []string{secret},
+			Logf:    func(f string, a ...any) { fmt.Fprintf(&got, f+"\n", a...) },
+		},
+		Container: noisy{stateOnly: stateOnly{st: &container.State{}}, log: func() io.Reader {
+			// The last 16 KiB begins halfway through the secret.
+			return io.MultiReader(io.LimitReader(xs{}, 64<<20), strings.NewReader(secret),
+				io.LimitReader(xs{}, 16<<10-int64(len(secret)/2)))
+		}},
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	c.diagnose(t.Context())
+	runtime.ReadMemStats(&after)
+	if used := after.TotalAlloc - before.TotalAlloc; used > 4<<20 {
+		t.Errorf("diagnosing a 64 MiB log allocated %d MiB", used>>20)
+	}
+	if strings.Contains(got.String(), "boundary") {
+		t.Error("diagnostics show the end of a secret")
+	}
+	if n := got.Len(); n < 15<<10 || n > 17<<10 {
+		t.Errorf("printed %d bytes, want about 16 KiB", n)
 	}
 }

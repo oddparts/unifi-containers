@@ -33,7 +33,7 @@ type Options struct {
 	// Run's caller sizes its context to PullAllowance plus this.
 	StartupTimeout time.Duration
 	// Secrets are masked in boot-failure diagnostics, as are the API key and the
-	// values of Env that are named as secrets.
+	// values of Env that are named as secrets, public defaults apart.
 	Secrets []string
 	// Logf receives progress and failure diagnostics; nil means log.Printf.
 	Logf func(format string, args ...any)
@@ -220,6 +220,9 @@ func credentials(i Interface, env map[string]string) (user, password string) {
 	return user, password
 }
 
+// maxKeyFile is far more than a key takes.
+const maxKeyFile = 4 << 10
+
 // readAPIKey fails on a missing key: clients authenticate with it in
 // production, so a silent fallback would leave that path untested.
 func (c *Controller) readAPIKey(ctx context.Context) error {
@@ -232,7 +235,7 @@ func (c *Controller) readAPIKey(ctx context.Context) error {
 		return fmt.Errorf("testkit: read API key %s: %w", path, err)
 	}
 	defer rc.Close()
-	raw, err := io.ReadAll(rc)
+	raw, err := io.ReadAll(io.LimitReader(rc, maxKeyFile))
 	if err != nil {
 		return fmt.Errorf("testkit: read API key %s: %w", path, err)
 	}
@@ -432,7 +435,7 @@ func (c *Controller) diagnose(ctx context.Context) {
 	if c.Container == nil {
 		return
 	}
-	redact := c.redactor(ctx)
+	redact, overlap := c.redactor(ctx)
 	if st, err := c.Container.State(ctx); err == nil {
 		c.opts.logf("container state: %s, exit code %d, OOM-killed %t, started %s",
 			st.Status, st.ExitCode, st.OOMKilled, st.StartedAt)
@@ -447,30 +450,34 @@ func (c *Controller) diagnose(ctx context.Context) {
 		}
 	}
 	if rc, err := c.Container.Logs(ctx); err == nil {
-		c.logTail("container log", rc, redact)
+		c.logTail("container log", rc, redact, overlap)
 		rc.Close()
 	}
 	// A console logs to files and the journal, not to the container's output.
 	if c.spec.runtime != nil {
 		for _, cmd := range [][]string{
-			{"cat", "/var/log/unifi-core-pre-start.log"},
+			// Exec holds all of a command's output in memory.
+			{"tail", "-c", "65536", "/var/log/unifi-core-pre-start.log"},
 			{"journalctl", "-p", "warning", "-n", "40", "--no-pager"},
 		} {
 			if _, out, err := c.Container.Exec(ctx, cmd, tcexec.Multiplexed()); err == nil {
-				c.logTail(strings.Join(cmd, " "), out, redact)
+				c.logTail(strings.Join(cmd, " "), out, redact, overlap)
 			}
 		}
 	}
 }
 
-// minSecret keeps a short password such as "admin" from masking half the log.
-const minSecret = 8
+// publicValues are defaults anyone can read; masking them would only spoil the log.
+var publicValues = []string{"admin", "true", "false", "0", "1"}
 
-// redactor masks the secrets a failing boot can print.
-func (c *Controller) redactor(ctx context.Context) func(string) string {
+const redacted = "[redacted]"
+
+// redactor masks the secrets a failing boot can print. It also returns how much
+// text before a cut can still hold part of one.
+func (c *Controller) redactor(ctx context.Context) (func(string) string, int) {
 	secrets := append([]string{c.APIKey}, c.opts.Secrets...)
 	for name, value := range c.opts.Env {
-		if secretName(name) {
+		if secretName(name) && !slices.Contains(publicValues, value) {
 			secrets = append(secrets, value)
 		}
 	}
@@ -478,7 +485,7 @@ func (c *Controller) redactor(ctx context.Context) func(string) string {
 	if path := c.Interface.APIKeyFile; path != "" {
 		if rc, err := c.Container.CopyFileFromContainer(ctx, path); err == nil {
 			defer rc.Close()
-			if raw, err := io.ReadAll(rc); err == nil {
+			if raw, err := io.ReadAll(io.LimitReader(rc, maxKeyFile)); err == nil {
 				secrets = append(secrets, strings.TrimSpace(string(raw)))
 			}
 		}
@@ -487,11 +494,15 @@ func (c *Controller) redactor(ctx context.Context) func(string) string {
 	slices.SortFunc(secrets, func(a, b string) int { return len(b) - len(a) })
 	var pairs []string
 	for _, s := range secrets {
-		if len(s) >= minSecret {
-			pairs = append(pairs, s, "[redacted]")
+		if s != "" {
+			pairs = append(pairs, s, redacted)
 		}
 	}
-	return strings.NewReplacer(pairs...).Replace
+	if len(pairs) == 0 {
+		return func(s string) string { return s }, 0
+	}
+	// Masking can lengthen what is left of a cut secret, by this much at most.
+	return strings.NewReplacer(pairs...).Replace, len(secrets[0]) * len(redacted)
 }
 
 func secretName(name string) bool {
@@ -504,14 +515,36 @@ func secretName(name string) bool {
 	})
 }
 
-func (c *Controller) logTail(what string, r io.Reader, redact func(string) string) {
-	all, err := io.ReadAll(r)
-	if err != nil || len(all) == 0 {
+// lastBytes reads all of r, keeping no more than its final n bytes.
+func lastBytes(r io.Reader, n int) (last []byte, cut bool, err error) {
+	chunk := make([]byte, 32<<10)
+	for {
+		read, err := r.Read(chunk)
+		last = append(last, chunk[:read]...)
+		if len(last) > n {
+			cut, last = true, last[:copy(last, last[len(last)-n:])]
+		}
+		if errors.Is(err, io.EOF) {
+			return last, cut, nil
+		}
+		if err != nil {
+			return nil, cut, err
+		}
+	}
+}
+
+func (c *Controller) logTail(what string, r io.Reader, redact func(string) string, overlap int) {
+	const tail = 16 << 10
+	last, cut, err := lastBytes(r, tail+overlap)
+	if err != nil || len(last) == 0 {
 		return
 	}
-	// Before the cut, which could otherwise leave part of a secret.
-	raw := redact(string(all))
-	const tail = 16 << 10
+	// Before the last cut, which could otherwise leave part of a secret.
+	raw := redact(string(last))
+	if cut {
+		// What the first cut left of a secret is in here.
+		raw = raw[min(overlap, len(raw)):]
+	}
 	if len(raw) > tail {
 		raw = raw[len(raw)-tail:]
 	}
