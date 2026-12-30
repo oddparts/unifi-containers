@@ -250,9 +250,12 @@ func (c *Controller) readAPIKey(ctx context.Context) error {
 		return fmt.Errorf("testkit: read API key %s: %w", path, err)
 	}
 	defer rc.Close()
-	raw, err := io.ReadAll(io.LimitReader(rc, maxKeyFile))
+	raw, err := io.ReadAll(io.LimitReader(rc, maxKeyFile+1))
 	if err != nil {
 		return fmt.Errorf("testkit: read API key %s: %w", path, err)
+	}
+	if len(raw) > maxKeyFile {
+		return fmt.Errorf("testkit: API key file %s is over %d bytes", path, maxKeyFile)
 	}
 	if c.APIKey = strings.TrimSpace(string(raw)); c.APIKey == "" {
 		return fmt.Errorf("testkit: API key file %s is empty", path)

@@ -347,3 +347,14 @@ func TestRunNamesTheImageAsTheCallerDid(t *testing.T) {
 		t.Errorf("got:\n%s", s)
 	}
 }
+
+func TestAnOversizedKeyFileIsRefused(t *testing.T) {
+	for size, ok := range map[int]bool{maxKeyFile - 1: true, maxKeyFile + 1: false} {
+		// keyed ends the file with a newline.
+		c := &Controller{Interface: Interface{APIKeyFile: "/unifi/api-key"}, Container: keyed{key: strings.Repeat("k", size)}}
+		err := c.readAPIKey(t.Context())
+		if (err == nil) != ok || (!ok && c.APIKey != "") {
+			t.Errorf("%d bytes: key of %d, %v", size, len(c.APIKey), err)
+		}
+	}
+}
