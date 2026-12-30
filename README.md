@@ -28,7 +28,7 @@ Those images are frozen: nothing builds them or moves their tags any more.
 | Image | Version | Release notes |
 |---|---|---|
 | `ghcr.io/oddparts/unifi-network` | 10.6.111 | [Release notes](https://community.ui.com/releases/UniFi-Network-Application-10-6-111/9559b5b4-7939-4f22-8c58-934c7ed624ef) |
-| `ghcr.io/oddparts/unifi-os-server:network10` | 6.0.24 | [Release notes](https://community.ui.com/releases) |
+| `ghcr.io/oddparts/unifi-os-server:network10` | 6.0.27 | [Release notes](https://community.ui.com/releases) |
 | `ghcr.io/oddparts/unifi-os-server:network11` | 6.0.24 | [Release notes](https://community.ui.com/releases) |
 
 The `unifi-os-server` versions are UniFi OS versions; each lane's Network
