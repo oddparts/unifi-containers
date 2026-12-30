@@ -1,6 +1,7 @@
 package testkit
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -238,11 +239,21 @@ func credentials(i Interface, env map[string]string) (user, password string) {
 // maxKeyFile is far more than a key takes.
 const maxKeyFile = 4 << 10
 
+// keyFile is where the image writes its key, which a caller may have moved.
+func (c *Controller) keyFile() string {
+	if c.Interface.APIKeyFile == "" {
+		return ""
+	}
+	return cmp.Or(c.opts.Env["UOS_API_KEY_FILE"], c.Interface.APIKeyFile)
+}
+
 // readAPIKey fails on a missing key: clients authenticate with it in
 // production, so a silent fallback would leave that path untested.
 func (c *Controller) readAPIKey(ctx context.Context) error {
-	path := c.Interface.APIKeyFile
-	if path == "" || c.opts.Env["UOS_SEED_API_KEY"] == "false" {
+	path := c.keyFile()
+	// As the image reads it: once set, only "true" and "1" mint a key.
+	seed, set := c.opts.Env["UOS_SEED_API_KEY"]
+	if path == "" || set && seed != "true" && seed != "1" {
 		return nil
 	}
 	rc, err := c.Container.CopyFileFromContainer(ctx, path)
@@ -503,7 +514,7 @@ func (c *Controller) redactor(ctx context.Context) (func(string) string, int) {
 		}
 	}
 	// A boot that failed early has not read the key the console may have minted.
-	if path := c.Interface.APIKeyFile; path != "" {
+	if path := c.keyFile(); path != "" {
 		if rc, err := c.Container.CopyFileFromContainer(ctx, path); err == nil {
 			defer rc.Close()
 			if raw, err := io.ReadAll(io.LimitReader(rc, maxKeyFile)); err == nil {

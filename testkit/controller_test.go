@@ -366,6 +366,52 @@ func TestRunNamesTheImageAsTheCallerDid(t *testing.T) {
 	}
 }
 
+// keyedAt holds the key at one path only.
+type keyedAt struct {
+	keyed
+	path string
+}
+
+func (k keyedAt) CopyFileFromContainer(ctx context.Context, path string) (io.ReadCloser, error) {
+	if path != k.path {
+		return nil, fmt.Errorf("no file %s", path)
+	}
+	return k.keyed.CopyFileFromContainer(ctx, path)
+}
+
+func TestTheCallersEnvironmentPlacesTheKey(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		at   string
+		read bool
+	}{
+		"image":     {nil, "/unifi/api-key", true},
+		"moved":     {map[string]string{"UOS_API_KEY_FILE": "/unifi/mine"}, "/unifi/mine", true},
+		"empty":     {map[string]string{"UOS_API_KEY_FILE": ""}, "/unifi/api-key", true},
+		"on":        {map[string]string{"UOS_SEED_API_KEY": "1"}, "/unifi/api-key", true},
+		"zero":      {map[string]string{"UOS_SEED_API_KEY": "0"}, "/unifi/api-key", false},
+		"false":     {map[string]string{"UOS_SEED_API_KEY": "false"}, "/unifi/api-key", false},
+		"set to ''": {map[string]string{"UOS_SEED_API_KEY": ""}, "/unifi/api-key", false},
+	} {
+		var got strings.Builder
+		key := "minted-api-key-value"
+		c := &Controller{
+			Interface: Interface{APIKeyFile: "/unifi/api-key"},
+			opts:      Options{Env: tc.env, Logf: func(f string, a ...any) { fmt.Fprintf(&got, f+"\n", a...) }},
+			Container: keyedAt{keyed{stateOnly: stateOnly{st: &container.State{}}, key: key, log: "reusing " + key + "\n"}, tc.at},
+		}
+		if err := c.readAPIKey(t.Context()); err != nil || (c.APIKey == key) != tc.read {
+			t.Errorf("%s: key %q, %v", name, c.APIKey, err)
+		}
+		// A boot that fails early has read nothing yet.
+		c.APIKey = ""
+		c.diagnose(t.Context())
+		if strings.Contains(got.String(), key) {
+			t.Errorf("%s: diagnostics show the key:\n%s", name, &got)
+		}
+	}
+}
+
 func TestAnOversizedKeyFileIsRefused(t *testing.T) {
 	for size, ok := range map[int]bool{maxKeyFile - 1: true, maxKeyFile + 1: false} {
 		// keyed ends the file with a newline.
