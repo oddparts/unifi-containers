@@ -463,7 +463,7 @@ func (c *Controller) diagnose(ctx context.Context) {
 		if h := st.Health; h != nil {
 			c.opts.logf("health: %s, failing streak %d", h.Status, h.FailingStreak)
 			for _, r := range h.Log {
-				out := redact(strings.TrimSpace(r.Output))
+				out := strings.TrimSpace(redact(r.Output))
 				out = out[max(0, len(out)-2<<10):]
 				c.opts.logf("probe %s (%s): exit %d: %s", r.Start.UTC().Format(time.RFC3339),
 					r.End.Sub(r.Start).Round(time.Millisecond), r.ExitCode, out)

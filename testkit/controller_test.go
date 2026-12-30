@@ -248,6 +248,24 @@ func TestDiagnoseMasksShortSecrets(t *testing.T) {
 	}
 }
 
+func TestDiagnoseMasksASecretEndingInASpaceInProbeOutput(t *testing.T) {
+	var got strings.Builder
+	probe := &container.HealthcheckResult{Output: "login example-password "}
+	c := &Controller{
+		opts: Options{
+			Env:  map[string]string{"UOS_ADMIN_PASS": "example-password "},
+			Logf: func(f string, a ...any) { fmt.Fprintf(&got, f+"\n", a...) },
+		},
+		Container: keyed{stateOnly: stateOnly{st: &container.State{
+			Health: &container.Health{Log: []*container.HealthcheckResult{probe}},
+		}}},
+	}
+	c.diagnose(t.Context())
+	if strings.Contains(got.String(), "example-password") {
+		t.Errorf("diagnostics:\n%s", &got)
+	}
+}
+
 // noisy is a container with a log far larger than what a failed boot prints.
 type noisy struct {
 	stateOnly
