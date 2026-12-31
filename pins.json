@@ -11,12 +11,12 @@
       }
     },
     "uos-network10": {
-      "release": "uos-network10/6.0.24-2",
+      "release": "uos-network10/6.0.27-1",
       "network_version": "10.6.109",
       "variants": {
-        "base": "ghcr.io/oddparts/unifi-os-server:10.6.109-uos6.0.24@sha256:8c878f41d6b11700ac5df79950773f307176411c7269fc880e12b601450a365b",
-        "sim": "ghcr.io/oddparts/unifi-os-server:10.6.109-uos6.0.24-sim@sha256:aea618f67fdf27aa16be13d7b1c2b420d40ad54ead7c8e8336101aed7004cf55",
-        "seeded": "ghcr.io/oddparts/unifi-os-server:10.6.109-uos6.0.24-seeded@sha256:3a6855d916ad342193e324ea31990a2e2fb9ba8a5f2fbf92085170da755f5152"
+        "base": "ghcr.io/oddparts/unifi-os-server:10.6.109-uos6.0.27@sha256:39d166544431a0141a71e15a6b4a73aab8dac77e978b221da2e99c545876e73f",
+        "sim": "ghcr.io/oddparts/unifi-os-server:10.6.109-uos6.0.27-sim@sha256:bd991adec94be6cf26df4fe49b641b76e877243014dcae5de929be7a95e9895d",
+        "seeded": "ghcr.io/oddparts/unifi-os-server:10.6.109-uos6.0.27-seeded@sha256:704fbcb986eca837b8c6e620b2f45c6c3455506c05bbe093f5f3de292bfb732b"
       }
     },
     "uos-network11": {
