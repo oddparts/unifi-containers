@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from unifi_containers import pins_manifest, release
+from unifi_containers import pins_manifest, release, testing
 
 ROOT = Path(__file__).resolve().parents[2]
 TAGS = [
@@ -66,3 +66,19 @@ def test_committed_pins_json_covers_every_variant_by_digest():
             name, digest = ref.split("@")
             assert name == f"{rel.image}:{tags[variant]}"
             assert digest.startswith("sha256:") and len(digest) == 71
+
+
+def test_testing_default_pins_come_from_pins_json():
+    images = json.loads((ROOT / "pins.json").read_text())["images"]
+    assert testing.NETWORK_IMAGE == testing.mirrored(images["network"]["variants"]["base"])
+    assert testing.NETWORK_SIM_IMAGE == testing.mirrored(images["network"]["variants"]["sim"])
+    assert testing.NETWORK_SEEDED_IMAGE == testing.mirrored(images["network"]["variants"]["seeded"])
+    assert testing.UOS_IMAGE == testing.mirrored(images["uos-network10"]["variants"]["base"])
+    assert testing.UOS_SIM_IMAGE == testing.mirrored(images["uos-network10"]["variants"]["sim"])
+    assert testing.UOS_SEEDED_IMAGE == testing.mirrored(
+        images["uos-network10"]["variants"]["seeded"]
+    )
+
+
+def test_load_pins_returns_empty_when_file_is_absent(tmp_path):
+    assert testing.load_pins(tmp_path / "missing.json") == {}

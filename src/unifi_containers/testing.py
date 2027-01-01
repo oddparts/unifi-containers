@@ -20,6 +20,7 @@ import tarfile
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 
 import docker as docker_sdk
@@ -203,6 +204,20 @@ def mirrored(ref: str) -> str:
     return f"{mirror}/{rest}"
 
 
+PINS_PATH = Path(__file__).resolve().parents[2] / "pins.json"
+
+
+def load_pins(path: Path = PINS_PATH) -> dict[str, dict[str, str]]:
+    """Image refs from `pins.json`, keyed by product then variant."""
+    if not path.is_file():
+        return {}
+    data = json.loads(path.read_text())
+    return {
+        product: dict(entry.get("variants") or {})
+        for product, entry in (data.get("images") or {}).items()
+    }
+
+
 def _pin(variable: str, default: str | None) -> str | None:
     """An image tag, overridable so a workflow can point a test at a just-built tag.
 
@@ -214,20 +229,16 @@ def _pin(variable: str, default: str | None) -> str | None:
     return None if value is None or value == "none" else mirrored(value)
 
 
-NETWORK_IMAGE = _pin("UNIFI_TEST_NETWORK_IMAGE", "ghcr.io/oddparts/unifi-network:10.6.109")
-NETWORK_SIM_IMAGE = _pin(
-    "UNIFI_TEST_NETWORK_SIM_IMAGE", "ghcr.io/oddparts/unifi-network:10.6.109-sim"
-)
-NETWORK_SEEDED_IMAGE = _pin(
-    "UNIFI_TEST_NETWORK_SEEDED_IMAGE", "ghcr.io/oddparts/unifi-network:10.6.109-seeded"
-)
-UOS_IMAGE = _pin("UNIFI_TEST_UOS_IMAGE", "ghcr.io/oddparts/unifi-os-server:10.6.109-uos6.0.24")
-UOS_SIM_IMAGE = _pin(
-    "UNIFI_TEST_UOS_SIM_IMAGE", "ghcr.io/oddparts/unifi-os-server:10.6.109-uos6.0.24-sim"
-)
-UOS_SEEDED_IMAGE = _pin(
-    "UNIFI_TEST_UOS_SEEDED_IMAGE", "ghcr.io/oddparts/unifi-os-server:10.6.109-uos6.0.24-seeded"
-)
+_DEFAULT_PINS = load_pins()
+_NETWORK_PINS = _DEFAULT_PINS.get("network", {})
+_UOS_PINS = _DEFAULT_PINS.get("uos-network10", {})
+
+NETWORK_IMAGE = _pin("UNIFI_TEST_NETWORK_IMAGE", _NETWORK_PINS.get("base"))
+NETWORK_SIM_IMAGE = _pin("UNIFI_TEST_NETWORK_SIM_IMAGE", _NETWORK_PINS.get("sim"))
+NETWORK_SEEDED_IMAGE = _pin("UNIFI_TEST_NETWORK_SEEDED_IMAGE", _NETWORK_PINS.get("seeded"))
+UOS_IMAGE = _pin("UNIFI_TEST_UOS_IMAGE", _UOS_PINS.get("base"))
+UOS_SIM_IMAGE = _pin("UNIFI_TEST_UOS_SIM_IMAGE", _UOS_PINS.get("sim"))
+UOS_SEEDED_IMAGE = _pin("UNIFI_TEST_UOS_SEEDED_IMAGE", _UOS_PINS.get("seeded"))
 #: Only the Network 11 lane builds these, so there is no default to fall back to.
 UOS_UPGRADE_IMAGE = _pin("UNIFI_TEST_UOS_UPGRADE_IMAGE", None)
 UOS_MIGRATED_IMAGE = _pin("UNIFI_TEST_UOS_MIGRATED_IMAGE", None)
