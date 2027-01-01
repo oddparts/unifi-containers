@@ -5,9 +5,10 @@ clean-stops, and snapshots /unifi for the seeded Dockerfile to ADD.
 """
 
 import os
-import subprocess
 import sys
 from pathlib import Path
+
+from docker.errors import DockerException, ImageNotFound
 
 from unifi_containers import docker
 from unifi_runtime.seed import network_wizard as wizard
@@ -29,23 +30,48 @@ def discard(teardown):
         print(f"warning: cleanup failed: {exc}", file=sys.stderr)
 
 
-def snapshot(volume, out_path, exclude=()):
-    """Tar a volume to a file, renamed into place: a truncated seed.tgz still ADDs cleanly.
-
-    A subprocess, not the SDK: docker-py buffers a container's stdout in memory
-    and this tarball is hundreds of megabytes.
-    """
+def snapshot(volume, out_path, exclude=(), client=None):
+    """Tar a volume to a file via docker-py, renamed into place on success."""
     partial = out_path.with_name(out_path.name + ".partial")
-    argv = ["docker", "run", "--rm", "-v", f"{volume}:/unifi", "alpine"]
-    argv += ["tar", "-czf", "-", "-C", "/unifi"]
+    cmd = ["tar", "-czf", "-", "-C", "/unifi"]
     for pattern in exclude:
-        argv += ["--exclude", pattern]
-    argv.append(".")
-    with open(str(partial), "wb") as out:
-        proc = subprocess.run(argv, stdout=out, check=False)
-    if proc.returncode != 0:
-        partial.unlink()
-        raise docker.DockerError(f"snapshotting {volume} exited {proc.returncode}")
+        cmd += ["--exclude", pattern]
+    cmd.append(".")
+
+    client = docker.client() if client is None else client
+    volumes = {volume: {"bind": "/unifi", "mode": "ro"}}
+    container = None
+    try:
+        try:
+            container = client.containers.create("alpine", command=cmd, volumes=volumes)
+        except ImageNotFound:
+            client.images.pull("alpine")
+            container = client.containers.create("alpine", command=cmd, volumes=volumes)
+        stream = container.attach(stdout=True, stderr=False, stream=True, logs=True)
+        try:
+            container.start()
+            with open(str(partial), "wb") as out:
+                for chunk in stream:
+                    out.write(chunk)
+        finally:
+            close = getattr(stream, "close", None)
+            if close is not None:
+                close()
+        status = container.wait()["StatusCode"]
+        if status != 0:
+            stderr = container.logs(stdout=False, stderr=True).decode("utf-8", "replace").strip()
+            detail = f": {stderr}" if stderr else ""
+            raise docker.DockerError(f"snapshotting {volume} exited {status}{detail}")
+    except Exception as exc:
+        partial.unlink(missing_ok=True)
+        if isinstance(exc, docker.DockerError):
+            raise
+        if isinstance(exc, DockerException):
+            raise docker.DockerError(f"snapshotting {volume} failed: {exc}") from exc
+        raise
+    finally:
+        if container is not None:
+            discard(lambda: container.remove(force=True))
     partial.replace(out_path)
 
 

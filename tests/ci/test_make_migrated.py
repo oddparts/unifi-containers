@@ -4,7 +4,6 @@ import io
 import json
 import tarfile
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -192,15 +191,30 @@ def test_the_image_carries_the_devices_where_the_interface_label_says():
 
 
 def test_the_snapshot_leaves_the_firmware_download_behind(tmp_path, monkeypatch):
-    ran = []
+    created = []
 
-    def run(argv, stdout, check):
-        ran.append(argv)
-        return SimpleNamespace(returncode=0)
+    class FakeContainer:
+        def attach(self, **kwargs):
+            return iter([b"tar-bytes"])
 
-    monkeypatch.setattr(make_seed.subprocess, "run", run)
+        def start(self):
+            pass
+
+        def wait(self):
+            return {"StatusCode": 0}
+
+        def remove(self, force=False):
+            pass
+
+    class FakeContainers:
+        def create(self, image, command=None, volumes=None):
+            created.append((image, command, volumes))
+            return FakeContainer()
+
+    client = type("Client", (), {"containers": FakeContainers()})()
+    monkeypatch.setattr(make_seed.docker, "client", lambda: client)
     make_seed.snapshot("vol", tmp_path / "fixture.tgz", exclude=make_migrated.SNAPSHOT_EXCLUDE)
-    assert ran[0][-3:] == ["--exclude", "./data/unifi-core/firmware/*", "."]
+    assert created[0][1][-3:] == ["--exclude", "./data/unifi-core/firmware/*", "."]
 
 
 def test_a_snapshot_over_its_ceiling_fails_the_build(tmp_path):
