@@ -2,8 +2,6 @@
 # else is either CI-only or, in .venv's case, hundreds of megabytes of upload.
 .git
 .github
-.woodpecker
-docs
 tests
 assets
 src/unifi_containers
