@@ -42,23 +42,6 @@ def test_an_unknown_lane_is_refused():
         update.plan("nightly", "10.4.57")
 
 
-class FakeForge:
-    def __init__(self, rc_dockerfile=None):
-        self.rc_dockerfile = rc_dockerfile
-        self.calls = []
-
-    def raw_file(self, ref, path):
-        self.calls.append(("raw_file", ref, path))
-        return self.rc_dockerfile
-
-    def delete_branch(self, name):
-        self.calls.append(("delete_branch", name))
-        return True
-
-    def create_branch(self, name, from_ref):
-        self.calls.append(("create_branch", name, from_ref))
-
-
 # --- the stalled-lane assertion ---------------------------------------
 #
 # A lane that cannot land its bump reports green on every run outcome, which
