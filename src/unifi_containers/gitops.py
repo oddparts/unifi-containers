@@ -10,7 +10,7 @@ import pygit2
 
 #: Who the release and update lanes commit and tag as. A CI container has no
 #: identity of its own, and both lanes must use the same one.
-IDENTITY = ("unifi-containers updater", "noreply@loreland.org")
+IDENTITY = ("unifi-containers updater", "noreply@oddparts.dev")
 
 #: The line of a tag's message that names the commit whose checks passed.
 CHECKED = "Checked-commit: "

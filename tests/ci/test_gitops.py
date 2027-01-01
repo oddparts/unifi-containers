@@ -11,7 +11,7 @@ import pytest
 
 from unifi_containers import gitops
 
-AUTHOR = ("unifi-containers updater", "noreply@loreland.org")
+AUTHOR = ("unifi-containers updater", "noreply@oddparts.dev")
 
 
 def repo_with_a_commit(path, content="one"):
