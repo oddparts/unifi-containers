@@ -3,8 +3,7 @@
 A duplicate key is the failure mode this exists for. `yaml.safe_load` keeps the
 last one silently, so "it parses" proves nothing; GitHub rejects the file
 outright, and a duplicate `if:` here would have failed every network release
-without anything in the pipeline seeing it. actionlint catches this for
-.github/workflows; the one workflow directory serves both servers.
+without anything in the pipeline seeing it.
 """
 
 import re
@@ -16,6 +15,7 @@ from conftest import REPO_ROOT
 
 CI_FILES = sorted(
     [
+        *(REPO_ROOT / ".forgejo" / "workflows").glob("*.yml"),
         *(REPO_ROOT / ".github" / "workflows").glob("*.yml"),
     ]
 )
@@ -39,8 +39,7 @@ _NoDuplicates.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _m
 
 
 def test_there_are_ci_files_to_check():
-    # An empty glob would make every assertion below vacuously true. One
-    # directory serves both servers now; six workflows live there.
+    # An empty glob would make every assertion below vacuously true.
     assert len(CI_FILES) >= 6
 
 
@@ -59,7 +58,9 @@ def test_the_loader_would_actually_catch_one():
 
 
 @pytest.mark.parametrize(
-    "path", sorted(CI_FILES[0].parent.glob("*-release.yml")), ids=lambda p: p.name
+    "path",
+    sorted((REPO_ROOT / ".github" / "workflows").glob("*-release.yml")),
+    ids=lambda p: p.name,
 )
 def test_release_actions_are_pinned_to_commits(path):
     actions = re.findall(r"uses: (\S+)", path.read_text())

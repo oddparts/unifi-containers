@@ -1,5 +1,6 @@
 """The build-time patch to unifi-core's pre-start hook."""
 
+import errno
 import os
 import shutil
 import subprocess
@@ -37,7 +38,12 @@ def test_the_patched_line_still_fixes_wrong_ownership(tmp_path):
     tree = tmp_path / "usr/share/unifi-core/app/node_modules/@ubnt/pkg"
     tree.mkdir(parents=True)
     (tree / "a.js").write_text("x")
-    os.chown(tree / "a.js", 1234, 1234)
+    try:
+        os.chown(tree / "a.js", 1234, 1234)
+    except OSError as e:
+        if e.errno in (errno.EINVAL, errno.EPERM):
+            pytest.skip("user namespace cannot chown to uid 1234")
+        raise
     line = corehook.PATCHED.replace("/usr/share", str(tmp_path / "usr/share"))
     subprocess.run(
         ["bash", "-c", f"PKG=unifi-core; {line}"],
