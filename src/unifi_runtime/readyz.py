@@ -13,10 +13,9 @@ So serve the same verdict on a port of its own: 200 once ready, 503 until then.
 
 This *proves* readiness rather than reporting it. Reporting would mean trusting
 something else to run the healthcheck on our behalf, and an orchestrator that
-starts a service container without health-gating it (Woodpecker does exactly
-that) would leave the endpoint answering 503 for the container's whole life.
-Running the same marker-gated probe means whoever asks first proves it and
-everyone after reads the marker.
+starts a service container without health-gating it would leave the endpoint
+answering 503 for the container's whole life. Running the same marker-gated
+probe means whoever asks first proves it and everyone after reads the marker.
 """
 
 import os
