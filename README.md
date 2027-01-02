@@ -452,7 +452,7 @@ therefore sufficient — you should not need a readiness poll of your own:
 ### The readiness endpoint
 
 Some orchestrators start a container for you and hand back only a URL. CI
-services (Woodpecker, GitLab) do it, Kubernetes does it, and none of them can
+services such as GitLab do it, Kubernetes does it, and none of them can
 run `docker inspect`. Those callers used to reimplement readiness against an
 API they do not own — typically a login poll, which goes green before the v2
 surface and the demo fleet do.
