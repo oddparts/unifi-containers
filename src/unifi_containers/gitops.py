@@ -192,7 +192,9 @@ def fetch_tags(url, token=None, repo=None):
     callbacks = pygit2.RemoteCallbacks(pygit2.UserPass("oauth2", token) if token else None)
     try:
         remote.fetch(
-            ["+refs/tags/*:refs/tags/*"], callbacks=callbacks, prune=pygit2.GIT_FETCH_NO_PRUNE
+            ["+refs/tags/*:refs/tags/*"],
+            callbacks=callbacks,
+            prune=pygit2.enums.FetchPrune.NO_PRUNE,
         )
     except pygit2.GitError as exc:
         raise GitError(f"git fetch --tags {url} -> {exc}") from exc
