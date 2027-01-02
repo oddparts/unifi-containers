@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="/opt/venv/bin:/usr/local/go/bin:$PATH"
+export VIRTUAL_ENV=/opt/venv
+export GOMODCACHE=/opt/gomod GOPATH=/tmp/gopath GOCACHE=/tmp/gocache
+export GOPROXY=off GOSUMDB=off
+export GOMAXPROCS="${CI_CPUS:-4}"
+mkdir -p "$GOPATH" "$GOCACHE"
+
+ruff check .
+ruff format --check .
+mypy src/
+pytest tests/ci tests/runtime
+
+(
+  cd testkit
+  unformatted="$(gofmt -l .)"
+  if [ -n "$unformatted" ]; then
+    echo "gofmt needed on:" >&2
+    echo "$unformatted" >&2
+    exit 1
+  fi
+  go vet -tags live ./...
+  go test -race -count=1 ./...
+)

@@ -1,0 +1,16 @@
+image = "ci/Containerfile"
+inputs = [
+  "pyproject.toml",
+  "uv.lock",
+  "testkit/go.mod",
+  "testkit/go.sum",
+]
+timeout = 900
+cpus = "4"
+memory = "4g"
+
+[hooks]
+check = "bash ci/check"
+
+[lander]
+required_jobs = ["check-denylist"]
