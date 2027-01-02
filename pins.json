@@ -20,14 +20,14 @@
       }
     },
     "uos-network11": {
-      "release": "uos-network11/6.0.24-2",
-      "network_version": "11.1.61",
+      "release": "uos-network11/6.0.24-3",
+      "network_version": "11.1.69",
       "variants": {
-        "base": "ghcr.io/oddparts/unifi-os-server:11.1.61-uos6.0.24@sha256:fcf2255786818cc37f1cb6d05fc101cf3fbf97233d03fd5f9eb584cf12aeec84",
-        "seeded": "ghcr.io/oddparts/unifi-os-server:11.1.61-uos6.0.24-seeded@sha256:56199c44b76d9f2139602271b013cfd17fdb5cc1b7698e3632a53dc942f0fa50",
-        "upgrade": "ghcr.io/oddparts/unifi-os-server:11.1.61-uos6.0.24-upgrade@sha256:8daca7ad434b30487857389b4667c1a93b5cc5f0a74fc326c3cbeb86c1f5d3df",
-        "migrated": "ghcr.io/oddparts/unifi-os-server:11.1.61-uos6.0.24-migrated@sha256:e7d63d3f90e7a3354ea29c8740afe5c999e3e28be532e8ce6c9b20e2841f4e1c",
-        "migrated_zbf": "ghcr.io/oddparts/unifi-os-server:11.1.61-uos6.0.24-migrated-zbf@sha256:3a5bd97a41d3bf0d8d7db5360e48045e67ed09766043cada7da09ffb74a4abc7"
+        "base": "ghcr.io/oddparts/unifi-os-server:11.1.69-uos6.0.24@sha256:597ad8927f7e2bf319f1d85268668f4985a97c42755716e5202463ee103eedbc",
+        "seeded": "ghcr.io/oddparts/unifi-os-server:11.1.69-uos6.0.24-seeded@sha256:2c9d649b0f7567b78502a6fd862f19c80c66aaf8b70cbbd958b17f71232b9822",
+        "upgrade": "ghcr.io/oddparts/unifi-os-server:11.1.69-uos6.0.24-upgrade@sha256:b0d8ac2a5edadd8a1472486ee137ea28953733022efc7acd032ebb8764dba05f",
+        "migrated": "ghcr.io/oddparts/unifi-os-server:11.1.69-uos6.0.24-migrated@sha256:9ace37ef76ad2cffef042ed33a7568d5159b9fd286bea564cdd3ba1123402a17",
+        "migrated_zbf": "ghcr.io/oddparts/unifi-os-server:11.1.69-uos6.0.24-migrated-zbf@sha256:0af2a6692bead1554efc016589eae4528ceb20e80add79fdc9a1947b21d48372"
       }
     }
   }
